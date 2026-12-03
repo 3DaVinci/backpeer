@@ -1,3 +1,7 @@
+## 0.0.10-dev.1
+
+ - **FIX**(app,core,agent): выделение отдельных файлов при восстановлении и общая галочка.
+
 ## 0.0.10-dev.0
 
  - Bump version to keep all packages in the workspace in lockstep.

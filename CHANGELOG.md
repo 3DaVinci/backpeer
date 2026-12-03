@@ -3,6 +3,51 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-03
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`agent` - `v0.0.10-dev.1`](#agent---v0010-dev1)
+ - [`app` - `v0.0.10-dev.1`](#app---v0010-dev1)
+ - [`core` - `v0.0.10-dev.1`](#core---v0010-dev1)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `admin` - `v0.0.10-dev.1`
+ - `bench` - `v0.0.10-dev.1`
+ - `cli` - `v0.0.10-dev.1`
+ - `coordinator` - `v0.0.10-dev.1`
+ - `daemon_kit` - `v0.0.10-dev.1`
+ - `node` - `v0.0.10-dev.1`
+ - `protocol` - `v0.0.10-dev.1`
+ - `relay` - `v0.0.10-dev.1`
+ - `test_vectors` - `v0.0.10-dev.1`
+
+---
+
+#### `agent` - `v0.0.10-dev.1`
+
+ - **FIX**(app,core,agent): выделение отдельных файлов при восстановлении и общая галочка.
+
+#### `app` - `v0.0.10-dev.1`
+
+ - **FIX**(app,core,agent): выделение отдельных файлов при восстановлении и общая галочка.
+
+#### `core` - `v0.0.10-dev.1`
+
+ - **FIX**(app,core,agent): выделение отдельных файлов при восстановлении и общая галочка.
+
+
 ## 2026-11-17
 
 ### Changes

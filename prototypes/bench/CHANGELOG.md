@@ -1,3 +1,7 @@
+## 0.0.10-dev.1
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 0.0.10-dev.0
 
  - Bump version to keep all packages in the workspace in lockstep.

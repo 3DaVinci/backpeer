@@ -26,6 +26,14 @@ String formatSize(AppLocalizations l10n, int bytes) {
 String formatCount(AppLocalizations l10n, int value) =>
     NumberFormat.decimalPattern(l10n.localeName).format(value);
 
+/// Кредиты с четырьмя знаками после запятой: `1 234,5678`.
+///
+/// Кредиты хранятся в микрокредитах (1 CR = 1 000 000 мк), поэтому четыре
+/// знака после запятой показывают баланс и проводки без потери заметной
+/// точности: дневные списания в доли кредита остаются видны.
+String formatCredits(AppLocalizations l10n, int micro) =>
+    NumberFormat('#,##0.0000', l10n.localeName).format(micro / 1000000);
+
 /// Дата и время из ISO 8601 в местном времени; `null` — `null`.
 String? formatDateTime(AppLocalizations l10n, Object? iso) {
   if (iso is! String) return null;

@@ -9,6 +9,7 @@ import {
   StatCard,
 } from '../components/ui';
 import {
+  formatCredits,
   formatDateTime,
   formatDuration,
   formatNumber,
@@ -168,14 +169,14 @@ function Body({ data }: { data: SystemInfo }) {
         <Card title="Экономика" subtitle="тарифы панели должны совпадать с координатором">
           <dl className="kv-list">
             <KeyValue label="Хранение 1 ТБ·мес">
-              {formatNumber(config.economy.dataCreditsPerTbMonth)} CR
+              {formatCredits(config.economy.dataCreditsPerTbMonth * 1_000_000)}
             </KeyValue>
             <KeyValue label="Хранителю за 1 ТБ·мес">
-              {formatNumber(config.economy.storeCreditsPerTbMonth)} CR
+              {formatCredits(config.economy.storeCreditsPerTbMonth * 1_000_000)}
             </KeyValue>
             <KeyValue label="Бартер">{config.economy.barterRatio.toFixed(1)} : 1</KeyValue>
             <KeyValue label="Стартовый грант">
-              {formatNumber(config.economy.starterCredits)} CR
+              {formatCredits(config.economy.starterCredits * 1_000_000)}
             </KeyValue>
             <KeyValue label="Льготный период">
               {config.economy.graceDays} дн.

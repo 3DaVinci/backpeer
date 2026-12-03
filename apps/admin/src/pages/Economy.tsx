@@ -14,6 +14,7 @@ import {
 import {
   formatAgo,
   formatCredits,
+  formatCreditsCompact,
   formatDateTime,
   formatNumber,
   ledgerKind,
@@ -34,7 +35,8 @@ export function EconomyPage() {
           <h1>Экономика</h1>
           <p className="muted">
             Бартерная квота, кредиты за занятые фрагменты, балансы и журнал
-            проводок. 1 CR = 1 000 000 мк.
+            проводок. 1 CR = 1 000 000 мк; суммы — с четырьмя знаками после
+            запятой.
           </p>
         </div>
         <div className="head-actions">
@@ -102,7 +104,7 @@ function Body({ data }: { data: Economy }) {
                 label: day.day.slice(5),
                 value: day.earnedMc + day.spentMc,
               }))}
-              format={(value) => formatCredits(value)}
+              format={(value) => formatCreditsCompact(value)}
               height={150}
             />
           )}
@@ -119,7 +121,7 @@ function Body({ data }: { data: Economy }) {
                 color: '#b3261e',
               },
             ]}
-            format={(value) => formatCredits(value)}
+            format={(value) => formatCreditsCompact(value)}
           />
         </Card>
 

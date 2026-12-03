@@ -102,7 +102,8 @@ class _QuotaCardState extends State<QuotaCard> {
         if (data != null) Fact(l10n.quotaData, formatSize(l10n, data)),
         if (barter != null) Fact(l10n.quotaFree, formatSize(l10n, barter)),
         if (max != null) Fact(l10n.quotaAvailable, formatSize(l10n, max)),
-        if (balance != null) Fact(l10n.quotaCredits, '${_credits(balance)} CR'),
+        if (balance != null)
+          Fact(l10n.quotaCredits, '${formatCredits(l10n, balance)} CR'),
         if (days != null) Fact(l10n.quotaDays, formatCount(l10n, days)),
         if (repair != null && repair > 0)
           Fact(l10n.quotaRepair, formatSize(l10n, repair)),
@@ -130,11 +131,5 @@ class _QuotaCardState extends State<QuotaCard> {
         ],
       ],
     );
-  }
-
-  static String _credits(int micro) {
-    final value = micro / 1000000;
-    if (value == value.roundToDouble()) return value.round().toString();
-    return value.toStringAsFixed(2).replaceAll('.', ',');
   }
 }

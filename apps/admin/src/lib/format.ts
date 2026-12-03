@@ -19,7 +19,27 @@ export function formatNumber(value: number | null | undefined): string {
   return new Intl.NumberFormat('ru-RU').format(value);
 }
 
+/** Знаков после запятой у кредитов в панели: балансы, проводки, квота. */
+export const CREDIT_DIGITS = 4;
+
+// Кредиты хранятся в микрокредитах (1 CR = 1 000 000 мк), поэтому четыре
+// знака после запятой показывают учёт без заметной потери точности и делают
+// видимыми дневные списания в доли кредита.
+const creditsExact = new Intl.NumberFormat('ru-RU', {
+  minimumFractionDigits: CREDIT_DIGITS,
+  maximumFractionDigits: CREDIT_DIGITS,
+});
+
 export function formatCredits(micro: number | null | undefined): string {
+  if (micro === null || micro === undefined) return '—';
+  return `${creditsExact.format(micro / 1_000_000)} CR`;
+}
+
+// Сжатая запись кредитов для подписей графиков, где места мало: 0–2 знака
+// после запятой. Для балансов, проводок и квоты — formatCredits.
+export function formatCreditsCompact(
+  micro: number | null | undefined,
+): string {
   if (micro === null || micro === undefined) return '—';
   const credits = micro / 1_000_000;
   const digits = Math.abs(credits) >= 1000 ? 0 : Math.abs(credits) >= 10 ? 1 : 2;

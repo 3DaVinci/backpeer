@@ -1,3 +1,7 @@
+## 0.0.10
+
+ - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.
+
 ## 0.0.10-dev.3
 
  - Bump version to keep all packages in the workspace in lockstep.

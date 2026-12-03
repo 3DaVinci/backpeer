@@ -1,3 +1,7 @@
+## 0.0.10-dev.3
+
+ - **FIX**(app,agent,core): отчёты о сбоях запуска и работы служб.
+
 ## 0.0.10-dev.2
 
  - Bump version to keep all packages in the workspace in lockstep.

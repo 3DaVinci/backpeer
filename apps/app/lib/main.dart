@@ -11,6 +11,7 @@ import 'package:app/src/services/crash_reporter.dart';
 import 'package:app/src/services/endpoints.dart';
 import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/services/service_reports.dart';
 import 'package:app/src/services/tray.dart';
 import 'package:app/src/services/update_config.dart';
 import 'package:app/src/services/update_control.dart';
@@ -23,6 +24,28 @@ void main() {
   // Каналу значка в трее нужна привязка до runApp.
   WidgetsFlutterBinding.ensureInitialized();
   final endpoints = Endpoints.resolve();
+  final preferences = Preferences.load(
+    File('${endpoints.home.dir.path}/app/preferences.json'),
+  );
+
+  // Отчёты о сбоях (5.9.3): только с согласия пользователя и без путей и
+  // ключей — очистка внутри CrashReporter. Адрес и согласие пишутся в
+  // общий файл: по нему агент сообщает о сбоях запуска служб, когда окно
+  // приложения закрыто.
+  final crashReportEndpoint = resolveCrashReportUri();
+  final crashReporter = CrashReporter(
+    file: File('${endpoints.home.dir.path}/app/crash-reports.jsonl'),
+    upload: crashReportEndpoint == null
+        ? null
+        : (report) => CrashReporter.uploadTo(crashReportEndpoint, report),
+  );
+  final reports = ServiceReports(
+    preferences: preferences,
+    reporter: crashReporter,
+    configFile: CrashReportConfig.fileIn(endpoints.home.dir.path),
+    endpoint: crashReportEndpoint,
+  )..start();
+
   final agent = ProcessLink(
     connect: () => ControlClient.connect(endpoints.agent),
     // Все события агента: status, progress, job_finished, keys_required.
@@ -30,17 +53,25 @@ void main() {
     // События приходят и так, но опрос нужен, чтобы заметить молчащий
     // процесс: зависший агент соединение не рвёт, а событий не шлёт.
     poll: const Duration(seconds: 15),
-  )..start();
+  );
   final node = ProcessLink(
     connect: () => ControlClient.connect(endpoints.node),
     // У node событий нет — опрос.
     poll: const Duration(seconds: 5),
-  )..start();
-  final preferences = Preferences.load(
-    File('${endpoints.home.dir.path}/app/preferences.json'),
   );
   final tray = ChannelTrayHost();
   final background = OsBackground.forPlatform();
+
+  // Пропажа связи с уже работавшей службой и ошибки управления службами —
+  // такие же сбои, как падение приложения (5.9.3).
+  ServiceWatch(
+    reports: reports,
+    agent: agent,
+    node: node,
+    background: background,
+  ).start();
+  agent.start();
+  node.start();
 
   // Автообновление (5.8.2): адрес и ключ вшиты в сборку. Нет их (запуск из
   // исходников) или версия не стабильная — обновления не проверяются.
@@ -75,15 +106,6 @@ void main() {
           },
         );
 
-  // Отчёты о сбоях (5.9.3): только с согласия пользователя и без путей и
-  // ключей — очистка внутри CrashReporter.
-  final crashReportEndpoint = resolveCrashReportUri();
-  final crashReporter = CrashReporter(
-    file: File('${endpoints.home.dir.path}/app/crash-reports.jsonl'),
-    upload: crashReportEndpoint == null
-        ? null
-        : (report) => CrashReporter.uploadTo(crashReportEndpoint, report),
-  );
   void report(Object error, StackTrace stack) {
     if (preferences.crashReports) {
       unawaited(crashReporter.capture(error, stack));
@@ -107,6 +129,7 @@ void main() {
         tray: tray,
         background: background,
         updates: updates,
+        reports: reports,
       ),
     ),
   );

@@ -6,6 +6,7 @@ import 'package:app/src/services/background.dart';
 import 'package:app/src/services/folder_picker.dart';
 import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/services/service_reports.dart';
 import 'package:app/src/services/tray.dart';
 import 'package:app/src/services/update_controller.dart';
 import 'package:daemon_kit/daemon_kit.dart';
@@ -14,10 +15,15 @@ import 'package:material_ui/material_ui.dart';
 /// Фоновый процесс для виджет-тестов: состояние задаёт тест, вызовы
 /// записываются и отвечают функцией [answer].
 final class FakeProcess extends ChangeNotifier implements BackgroundProcess {
-  new({this.state = LinkState.connected, this.status, this.answer});
+  new({this.state = LinkState.connected, this.status, this.answer})
+    : _everConnected = state == LinkState.connected;
 
   @override
   LinkState state;
+
+  @override
+  bool get everConnected => _everConnected;
+  bool _everConnected;
 
   @override
   Map<String, Object?>? status;
@@ -40,9 +46,15 @@ final class FakeProcess extends ChangeNotifier implements BackgroundProcess {
   Map<String, Object?> last(String method) =>
       calls.lastWhere((c) => c.$1 == method).$2;
 
-  void update({LinkState? state, Map<String, Object?>? status}) {
+  void update({
+    LinkState? state,
+    Map<String, Object?>? status,
+    String? problem,
+  }) {
     if (state != null) this.state = state;
     if (status != null) this.status = status;
+    if (problem != null) this.problem = problem;
+    if (this.state == LinkState.connected) _everConnected = true;
     notifyListeners();
   }
 
@@ -125,6 +137,7 @@ Widget testApp(
   TrayHost? tray,
   BackgroundControl? background,
   UpdateController? updates,
+  ServiceReports? reports,
 }) => App(
   services: AppServices(
     agent: agent,
@@ -134,6 +147,7 @@ Widget testApp(
     tray: tray,
     background: background,
     updates: updates,
+    reports: reports,
   ),
 );
 

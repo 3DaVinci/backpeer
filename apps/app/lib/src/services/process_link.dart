@@ -21,6 +21,10 @@ enum LinkState {
 abstract interface class BackgroundProcess implements Listenable {
   LinkState get state;
 
+  /// Была ли связь хотя бы раз: приложение запускается раньше службы, и
+  /// первая неудача подключения — не сбой работы службы.
+  bool get everConnected;
+
   /// Последний ответ `status`; `null` — ещё не было связи. После разрыва
   /// остаётся последним известным.
   Map<String, Object?>? get status;
@@ -72,6 +76,12 @@ final class ProcessLink extends ChangeNotifier implements BackgroundProcess {
   bool _started = false;
   bool _disposed = false;
 
+  /// Была ли связь хотя бы раз: приложение запускается раньше службы, и
+  /// первая неудача подключения — не сбой работы службы.
+  @override
+  bool get everConnected => _everConnected;
+  bool _everConnected = false;
+
   @override
   LinkState state = LinkState.connecting;
 
@@ -104,6 +114,7 @@ final class ProcessLink extends ChangeNotifier implements BackgroundProcess {
       if (subscribe case final names?) await client.subscribe(names);
       status = await client.call('status');
       state = LinkState.connected;
+      _everConnected = true;
       problem = null;
       _delay = Duration.zero;
       if (poll case final interval?) {

@@ -2,8 +2,12 @@
 // включение роли, статистика, сведения координатора, подсказка про порт,
 // выключение.
 
+import 'dart:io';
+
+import 'package:app/src/services/crash_reporter.dart';
 import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/services/service_reports.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,13 +48,17 @@ void main() {
     FakeProcess agent,
     FakeProcess node, {
     String? picked,
+    Preferences? preferences,
+    ServiceReports? reports,
   }) async {
     await tester.pumpWidget(
       testApp(
         agent,
         node,
-        preferences: Preferences()..locale = const Locale('ru'),
+        preferences:
+            preferences ?? (Preferences()..locale = const Locale('ru')),
         pickFolder: ({initialDirectory}) async => picked,
+        reports: reports,
       ),
     );
     await tester.pumpAndSettle();
@@ -120,6 +128,50 @@ void main() {
     await tester.tap(find.text('Закрыть'));
     await tester.pumpAndSettle();
     expect(find.text('Хранитель не запустился'), findsNothing);
+  });
+
+  testWidgets('демон не поднялся — отчёт о сбое службы с хвостом журнала', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('fs-keeper-report-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    Map<String, Object?>? uploaded;
+    final preferences = Preferences()
+      ..locale = const Locale('ru')
+      ..crashReports = true;
+    final reports = ServiceReports(
+      preferences: preferences,
+      reporter: CrashReporter(upload: (report) async => uploaded = report),
+      configFile: File('${dir.path}/app/crash-report.json'),
+      endpoint: Uri.parse('https://admin.example.org/api/v1/crash-reports'),
+    )..start();
+    addTearDown(reports.dispose);
+    final a = agent(
+      enableResult: {
+        'started': false,
+        'reason': 'node_start_failed',
+        'nodeExecutable': '/opt/backpeer/daemons/node/bin/node',
+        'launcher': 'systemd',
+        'nodeLog': '{"event":"start_failed","reason":"порт 7340 занят"}',
+      },
+    );
+    await openKeeper(
+      tester,
+      a,
+      FakeProcess(state: LinkState.unavailable),
+      preferences: preferences,
+      reports: reports,
+    );
+    await tester.tap(find.byKey(const ValueKey('keeper-enable')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('keeper-submit')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(uploaded, isNotNull);
+    expect(uploaded!['source'], 'node');
+    expect(uploaded!['error'], contains('node_start_failed'));
+    expect(uploaded!['error'], contains('порт 7340 занят'));
+    expect(uploaded!['error'], contains('launcher: systemd'));
   });
 
   testWidgets('программы хранителя нет: окно объясняет, что её нет рядом', (

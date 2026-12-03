@@ -54,6 +54,7 @@ Future<bool> enableKeeper(
 ) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final reports = AppScope.of(context).reports;
   try {
     final result = await agent.call(
       'keeper.enable',
@@ -62,13 +63,37 @@ Future<bool> enableKeeper(
     );
     if (result['started'] == true) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.keeperEnabled)));
-    } else if (context.mounted) {
-      // Не ждём, пока окно закроют: экран под ним уже может снять «идёт
-      // включение».
-      unawaited(_showStartFailure(context, l10n, result));
+    } else {
+      // Роль включилась, а служба не поднялась: это сбой запуска, а не
+      // ошибка пользователя. Отчёт уходит на приёмник панели (5.9.3) с
+      // хвостом журнала хранителя. Автоматический запуск при входе
+      // сообщает о себе сам агент.
+      reports?.report(
+        'Хранитель не запустился (${result['reason'] ?? 'причина неизвестна'})',
+        source: 'node',
+        details: _startFailureDetails(result),
+        key: 'keeper-start-failed',
+      );
+      if (context.mounted) {
+        // Не ждём, пока окно закроют: экран под ним уже может снять «идёт
+        // включение».
+        unawaited(_showStartFailure(context, l10n, result));
+      }
     }
     return true;
   } on ControlException catch (e) {
+    if (!const {
+      'bad_request',
+      'busy',
+      'no_coordinator',
+      'not_configured',
+    }.contains(e.code)) {
+      reports?.report(
+        'Не удалось включить хранителя: ${e.message}',
+        source: 'agent',
+        key: 'keeper-enable-failed',
+      );
+    }
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -80,6 +105,21 @@ Future<bool> enableKeeper(
     );
     return false;
   }
+}
+
+/// Что приложить к отчёту о неудачном запуске: чем запускали и хвост
+/// журнала демона. Пути очистит `CrashReporter`.
+String _startFailureDetails(Map<String, Object?> result) {
+  final lines = <String>[
+    'launcher: ${result['launcher'] ?? 'неизвестно'}',
+    'executable: ${result['nodeExecutable'] ?? 'не найдена'}',
+  ];
+  if (result['nodeLog'] case final String log when log.trim().isNotEmpty) {
+    lines
+      ..add('журнал хранителя:')
+      ..add(log);
+  }
+  return lines.join('\n');
 }
 
 /// Почему роль включилась, а хранитель не пошёл: `node_not_found` —

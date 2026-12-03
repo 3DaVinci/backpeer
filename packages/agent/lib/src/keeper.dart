@@ -216,6 +216,7 @@ final class KeeperApi {
     required this.launcher,
     required this.dataDir,
     this.linger,
+    this.reportCrash,
     this.stopTimeout = const Duration(seconds: 45),
     this.startTimeout = const Duration(seconds: 15),
   });
@@ -237,6 +238,16 @@ final class KeeperApi {
   /// Хранитель без входа пользователя (Linux, задача 5.6.4); `null` —
   /// не нужно (нет служб systemd).
   final Linger? linger;
+
+  /// Отчёт о сбое автоматического запуска хранителя (5.9.3). Пользователь
+  /// запускает роль из приложения — там отчёт отправляет приложение; этот
+  /// путь нужен, когда служба поднимается сама при входе.
+  final void Function(
+    String message, {
+    required String source,
+    String? details,
+  })?
+  reportCrash;
   final Duration stopTimeout;
 
   /// Сколько ждать локальный API демона после запуска: дольше — значит
@@ -457,9 +468,30 @@ final class KeeperApi {
     final start = await _startNode();
     if (!start.started) {
       _logStartFailure(start);
+      _reportStartFailure(start);
     } else {
       _log.info(const LogEvent('keeper_started', {'started': true}));
     }
+  }
+
+  /// Отчёт о том, что хранитель не поднялся при автозапуске: причина,
+  /// способ запуска и хвост журнала демона.
+  void _reportStartFailure(NodeStart start) {
+    final lines = <String>[
+      'launcher: ${launcher.kind}',
+      'executable: ${launcher.executable ?? 'не найдена'}',
+    ];
+    if (start.log case final log? when log.trim().isNotEmpty) {
+      lines
+        ..add('журнал хранителя:')
+        ..add(log);
+    }
+    reportCrash?.call(
+      'Хранитель не запустился при автозапуске '
+      '(${start.reason ?? 'причина неизвестна'})',
+      source: 'node',
+      details: lines.join('\n'),
+    );
   }
 
   /// Почему демон не поднялся — в журнал агента: в приложении это видно

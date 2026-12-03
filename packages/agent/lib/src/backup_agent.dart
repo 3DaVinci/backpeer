@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:agent/src/account_api.dart';
 import 'package:agent/src/agent_keys.dart';
+import 'package:agent/src/crash_reports.dart';
 import 'package:agent/src/desktop/notifier.dart';
 import 'package:agent/src/desktop/power.dart';
 import 'package:agent/src/desktop/system_events.dart';
@@ -150,6 +151,7 @@ final class BackupAgent {
     final paths = AgentPaths(home);
     paths.dir.createSync(recursive: true);
     if (!Platform.isWindows) setUnixFileMode(paths.dir.path, 448); // 0700
+    final crashes = AgentCrashReports(paths: paths);
     final lock = DirLock.acquire(
       paths.lock,
       busy: 'агент бэкапа для этого каталога уже запущен',
@@ -209,6 +211,7 @@ final class BackupAgent {
         dataDir: nodeDataDir ?? KeeperApi.defaultDataDir(),
         linger: linger,
         startTimeout: nodeStartTimeout,
+        reportCrash: crashes.report,
       );
       agent._control = await ControlServer.bind(
         paths.endpoint(socketPath: socketPath),
@@ -242,11 +245,16 @@ final class BackupAgent {
       unawaited(
         agent._keeper.ensureRunning().catchError((Object e) {
           _log.warning(LogEvent('keeper_start_failed', {'reason': '$e'}));
+          crashes.report(
+            'Не удалось запустить хранителя при старте агента: $e',
+            source: 'node',
+          );
         }),
       );
       return agent;
     } on Object catch (e, st) {
       _log.severe(LogEvent('start_failed', {'reason': '$e'}), null, st);
+      await crashes.capture('Агент бэкапа не запустился: $e', details: '$st');
       await writer?.detach();
       rotating?.close();
       lock.release();

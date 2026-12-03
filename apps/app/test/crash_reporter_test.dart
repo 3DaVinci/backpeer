@@ -85,7 +85,9 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final received = <Map<String, Object?>>[];
+    final components = <String?>[];
     server.listen((request) async {
+      components.add(request.headers.value('x-backpeer-component'));
       final body = await utf8.decoder.bind(request).join();
       received.add(jsonDecode(body) as Map<String, Object?>);
       request.response.statusCode = 202;
@@ -99,11 +101,13 @@ void main() {
         'version': '0.0.7',
         'error': 'test',
         'at': DateTime.utc(2026).toIso8601String(),
+        'source': 'node',
       }),
       isTrue,
     );
     expect(received, hasLength(1));
     expect(received.single['version'], '0.0.7');
+    expect(components.single, 'node');
     final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = closed.port;
     await closed.close();

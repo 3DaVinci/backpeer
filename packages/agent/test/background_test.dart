@@ -3,6 +3,7 @@
 // бэкапа при появлении сети, хранитель службой ОС с linger, удаление клиента.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:agent/agent.dart';
@@ -308,6 +309,53 @@ void main() {
       File(AgentPaths(home).log).readAsStringSync(),
       contains('node_start_failed'),
     );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('автозапуск хранителя не удался — агент отправляет отчёт о сбое '
+      'службы', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final reports = <Map<String, Object?>>[];
+    final components = <String?>[];
+    server.listen((request) async {
+      components.add(request.headers.value('x-backpeer-component'));
+      reports.add(
+        jsonDecode(await utf8.decoder.bind(request).join())
+            as Map<String, Object?>,
+      );
+      request.response.statusCode = 202;
+      await request.response.close();
+    });
+    File('${home.dir.path}/app/crash-report.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'enabled': true,
+          'endpoint': 'http://127.0.0.1:${server.port}/api/v1/crash-reports',
+        }),
+      );
+    // Роль включена раньше: агент при старте сам поднимает хранителя.
+    File(AgentPaths(home).keeper.path)
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'enabled': true,
+          'storageDir': '${dir.path}/node',
+          'quotaBytes': 1 << 30,
+        }),
+      );
+    await start(launcher: FakeNodeLauncher(starts: false));
+    for (var i = 0; i < 200 && reports.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(reports, hasLength(1));
+    expect(components.single, 'node');
+    expect(reports.single['source'], 'node');
+    expect(
+      reports.single['error'],
+      contains('Хранитель не запустился при автозапуске'),
+    );
+    expect(reports.single['error'], contains('node_not_found'));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('linger уже включён администратором — роль его не выключает', () async {

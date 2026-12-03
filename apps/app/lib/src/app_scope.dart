@@ -2,6 +2,7 @@ import 'package:app/src/services/background.dart';
 import 'package:app/src/services/folder_picker.dart';
 import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/services/service_reports.dart';
 import 'package:app/src/services/tray.dart';
 import 'package:app/src/services/update_controller.dart';
 import 'package:flutter/widgets.dart';
@@ -18,6 +19,7 @@ final class AppServices {
     this.tray,
     this.background,
     this.updates,
+    this.reports,
   });
 
   /// Агент бэкапа.
@@ -43,6 +45,9 @@ final class AppServices {
   /// Проверка и установка обновлений (5.8.2); `null` — обновления не
   /// настроены в сборке.
   final UpdateController? updates;
+
+  /// Отчёты о сбоях (5.9.3); `null` — в тестах без отчётов.
+  final ServiceReports? reports;
 }
 
 /// Доступ к [AppServices] из любого экрана.

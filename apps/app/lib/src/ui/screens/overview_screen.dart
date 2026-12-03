@@ -72,9 +72,19 @@ Future<void> runAction(
 ) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final reports = AppScope.of(context).reports;
   try {
     await action();
   } on ControlException catch (e) {
+    // Сбой связи или работы службы — в отчёты; неверный запрос и занятость
+    // (ошибка пользователя) остаются только подсказкой на экране.
+    if (e.code == 'unavailable' || e.code == 'failed') {
+      reports?.report(
+        'Ошибка работы службы: ${e.message}',
+        source: 'agent',
+        key: 'action:${e.code}',
+      );
+    }
     messenger.showSnackBar(SnackBar(content: Text(l10n.failed(e.message))));
   }
 }

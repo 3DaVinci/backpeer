@@ -32,6 +32,7 @@ class SnapshotBrowser extends StatefulWidget {
     required this.snapshot,
     required this.onClose,
     required this.onRestore,
+    this.selectionEpoch = 0,
     super.key,
   });
 
@@ -41,6 +42,10 @@ class SnapshotBrowser extends StatefulWidget {
   final Map<String, Object?> snapshot;
   final VoidCallback onClose;
   final RestoreRequest onRestore;
+
+  /// Число закончившихся восстановлений у родителя: новое значение снимает
+  /// выделение — выбранные файлы уже восстановлены.
+  final int selectionEpoch;
 
   /// Сколько строк каталога агент отдаёт за раз.
   static const pageSize = 500;
@@ -72,6 +77,16 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
   void initState() {
     super.initState();
     _open(const []);
+  }
+
+  @override
+  void didUpdateWidget(SnapshotBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Восстановление закончилось — снимаем галочки (поиск и каталог остаются).
+    if (widget.selectionEpoch != oldWidget.selectionEpoch &&
+        _selected.isNotEmpty) {
+      setState(_selected.clear);
+    }
   }
 
   @override
@@ -168,6 +183,11 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
       }
     });
   }
+
+  /// Пункт отмечен сам или целиком входит в отмеченную папку.
+  bool _marked(String source) =>
+      _selected.contains(source) ||
+      _selected.any((s) => source.startsWith('$s/'));
 
   /// Путь найденного элемента в исходном виде.
   static String _matchSource(Map<String, Object?> match) => sourcePath([
@@ -302,6 +322,10 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
     // Общая галочка: всё в текущем каталоге или все найденные.
     final canSelectAll = found != null ? matches.isNotEmpty : (_total ?? 0) > 0;
     final allSelected = _allSelected(matches);
+    // Что означает общая галочка: всё в текущей папке или все найденные.
+    final selectAllLabel = found != null
+        ? l10n.selectAllFound
+        : l10n.selectAllInFolder;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -366,70 +390,102 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        if (canSelectAll)
-          Row(
-            children: [
-              Checkbox(
-                key: const ValueKey('select-all'),
-                tristate: true,
-                value: allSelected,
-                onChanged: (_) =>
-                    unawaited(_selectAll(matches, on: allSelected != true)),
-                semanticLabel: l10n.selectAll,
-              ),
-              Text(l10n.selectAll),
-            ],
-          ),
         const SizedBox(height: 8),
         Expanded(
           child: Card(
             margin: EdgeInsets.zero,
-            child: found != null
-                ? (matches.isEmpty
-                      ? Center(child: Text(l10n.searchNothing))
-                      : ListView.builder(
-                          itemCount: matches.length,
-                          itemExtent: 64,
-                          itemBuilder: (context, i) {
-                            final m = matches[i];
-                            final path = [
-                              for (final n in m['path']! as List<Object?>)
-                                n! as String,
-                            ];
-                            return _EntryTile(
-                              entry: m,
-                              location: sourcePath(path),
-                              selected: _selected.contains(sourcePath(path)),
-                              onSelect: ({required on}) =>
-                                  _toggle(path, on: on),
-                              onOpen: () => _open(path),
-                              onVersions: () => _versions(path),
-                            );
-                          },
-                        ))
-                : switch (_total) {
-                    null => const Center(child: CircularProgressIndicator()),
-                    0 => Center(child: Text(l10n.folderEmpty)),
-                    final total => ListView.builder(
-                      key: ValueKey('tree-${_path.join('/')}'),
-                      itemCount: total,
-                      itemExtent: 56,
-                      itemBuilder: (context, i) {
-                        final entry = _entry(i);
-                        if (entry == null) {
-                          return ListTile(title: Text(l10n.loadingItem));
-                        }
-                        final path = [..._path, entry['name']! as String];
-                        return _EntryTile(
-                          entry: entry,
-                          selected: _selected.contains(sourcePath(path)),
-                          onSelect: ({required on}) => _toggle(path, on: on),
-                          onOpen: () => _open(path),
-                          onVersions: () => _versions(path),
-                        );
-                      },
+            child: Column(
+              children: [
+                // «Выбрать всё» — внутри окна выбора: галочка относится к тому,
+                // что в нём видно, — ко всему в текущей папке (в поиске — ко
+                // всем найденным), а не к выбору на экране вообще.
+                if (canSelectAll) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 16),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          key: const ValueKey('select-all'),
+                          tristate: true,
+                          value: allSelected,
+                          onChanged: (_) => unawaited(
+                            _selectAll(matches, on: allSelected != true),
+                          ),
+                          semanticLabel: selectAllLabel,
+                        ),
+                        Expanded(
+                          child: Text(
+                            selectAllLabel,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  },
+                  ),
+                  const Divider(height: 1),
+                ],
+                Expanded(
+                  child: found != null
+                      ? (matches.isEmpty
+                            ? Center(child: Text(l10n.searchNothing))
+                            : ListView.builder(
+                                itemCount: matches.length,
+                                itemExtent: 64,
+                                itemBuilder: (context, i) {
+                                  final m = matches[i];
+                                  final path = [
+                                    for (final n in m['path']! as List<Object?>)
+                                      n! as String,
+                                  ];
+                                  final source = sourcePath(path);
+                                  final selected = _marked(source);
+                                  return _EntryTile(
+                                    entry: m,
+                                    location: source,
+                                    selected: selected,
+                                    // Отмечен предок — сам пункт снять нельзя.
+                                    locked:
+                                        selected && !_selected.contains(source),
+                                    onSelect: ({required on}) =>
+                                        _toggle(path, on: on),
+                                    onOpen: () => _open(path),
+                                    onVersions: () => _versions(path),
+                                  );
+                                },
+                              ))
+                      : switch (_total) {
+                          null => const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                          0 => Center(child: Text(l10n.folderEmpty)),
+                          final total => ListView.builder(
+                            key: ValueKey('tree-${_path.join('/')}'),
+                            itemCount: total,
+                            itemExtent: 56,
+                            itemBuilder: (context, i) {
+                              final entry = _entry(i);
+                              if (entry == null) {
+                                return ListTile(title: Text(l10n.loadingItem));
+                              }
+                              final path = [..._path, entry['name']! as String];
+                              final source = sourcePath(path);
+                              final selected = _marked(source);
+                              return _EntryTile(
+                                entry: entry,
+                                selected: selected,
+                                // Отмечен предок — сам пункт снять нельзя.
+                                locked: selected && !_selected.contains(source),
+                                onSelect: ({required on}) =>
+                                    _toggle(path, on: on),
+                                onOpen: () => _open(path),
+                                onVersions: () => _versions(path),
+                              );
+                            },
+                          ),
+                        },
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -499,6 +555,7 @@ class _EntryTile extends StatelessWidget {
     required this.onSelect,
     required this.onOpen,
     required this.onVersions,
+    this.locked = false,
     this.location,
   });
 
@@ -507,6 +564,10 @@ class _EntryTile extends StatelessWidget {
   final void Function({required bool on}) onSelect;
   final VoidCallback onOpen;
   final VoidCallback onVersions;
+
+  /// Отмечена вся папка-предок: пункт помечен галочкой, но снять его
+  /// отдельно нельзя — вся папка восстанавливается одной записью.
+  final bool locked;
 
   /// Где лежит найденное (поиск); `null` — строка каталога.
   final String? location;
@@ -521,16 +582,20 @@ class _EntryTile extends StatelessWidget {
       if (!directory) formatSize(l10n, (entry['size'] ?? 0) as int),
       ?formatDateTime(l10n, entry['mtime']),
     ].join(' · ');
+    final checkbox = Checkbox(
+      value: selected,
+      onChanged: locked ? null : (v) => onSelect(on: v ?? false),
+      semanticLabel: name,
+    );
     return ListTile(
       key: ValueKey('entry-$name'),
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Checkbox(
-            value: selected,
-            onChanged: (v) => onSelect(on: v ?? false),
-            semanticLabel: name,
-          ),
+          if (locked)
+            Tooltip(message: l10n.selectionLocked, child: checkbox)
+          else
+            checkbox,
           Icon(switch (type) {
             'directory' => Icons.folder_outlined,
             'symlink' => Icons.link,
@@ -544,7 +609,11 @@ class _EntryTile extends StatelessWidget {
         maxLines: location == null ? 1 : 2,
         overflow: TextOverflow.ellipsis,
       ),
-      onTap: directory ? onOpen : () => onSelect(on: !selected),
+      onTap: directory
+          ? onOpen
+          : locked
+          ? null
+          : () => onSelect(on: !selected),
       trailing: directory
           ? const Icon(Icons.chevron_right)
           : IconButton(

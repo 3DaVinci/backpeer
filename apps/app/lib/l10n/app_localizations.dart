@@ -2420,11 +2420,23 @@ abstract class AppLocalizations {
   /// **'Снять выделение'**
   String get clearSelection;
 
-  /// No description provided for @selectAll.
+  /// No description provided for @selectAllInFolder.
   ///
   /// In ru, this message translates to:
-  /// **'Выбрать все файлы и папки'**
-  String get selectAll;
+  /// **'Выбрать всё в этой папке'**
+  String get selectAllInFolder;
+
+  /// No description provided for @selectAllFound.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать все найденные'**
+  String get selectAllFound;
+
+  /// No description provided for @selectionLocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Папка отмечена целиком: снимите «Выбрать всё», чтобы отмечать отдельные файлы'**
+  String get selectionLocked;
 
   /// No description provided for @fileVersions.
   ///
@@ -2575,6 +2587,36 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Текущее восстановление'**
   String get restoreCurrent;
+
+  /// No description provided for @restoreDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление завершено: {summary}'**
+  String restoreDone(String summary);
+
+  /// No description provided for @restoreDonePartial.
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление завершено с замечаниями: {summary}'**
+  String restoreDonePartial(String summary);
+
+  /// No description provided for @restoreCancelledOutcome.
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление остановлено'**
+  String get restoreCancelledOutcome;
+
+  /// No description provided for @restoreFailedOutcome.
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление не удалось: {error}'**
+  String restoreFailedOutcome(String error);
+
+  /// No description provided for @restoreFailedNoReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Восстановление не удалось'**
+  String get restoreFailedNoReason;
 
   /// No description provided for @waitingTitle.
   ///

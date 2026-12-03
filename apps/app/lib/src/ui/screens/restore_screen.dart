@@ -39,6 +39,11 @@ class _RestoreScreenState extends State<RestoreScreen> {
   /// а сразу после подтверждения.
   String? _deleting;
 
+  /// Сколько восстановлений закончилось, пока экран открыт. Новое значение
+  /// снимает выделение в дереве снимка: восстанавливать эти файлы второй раз
+  /// незачем.
+  var _finishedRestores = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -47,12 +52,15 @@ class _RestoreScreenState extends State<RestoreScreen> {
       _agent?.removeListener(_onAgent);
       unawaited(_events?.cancel());
       _agent = agent..addListener(_onAgent);
-      // Список меняется после удаления снимков (`forget`) и после бэкапа.
       _events = agent.events.listen((e) {
-        if (e.name == 'job_finished' &&
-            (e.data['kind'] == 'forget' || e.data['kind'] == 'backup')) {
-          if (mounted) setState(() => _deleting = null);
-          unawaited(_load());
+        if (e.name != 'job_finished') return;
+        switch (e.data['kind']) {
+          // Список меняется после удаления снимков (`forget`) и после бэкапа.
+          case 'forget' || 'backup':
+            if (mounted) setState(() => _deleting = null);
+            unawaited(_load());
+          case 'restore':
+            _restoreFinished(e.data);
         }
       });
       _onAgent();
@@ -179,6 +187,39 @@ class _RestoreScreenState extends State<RestoreScreen> {
     });
   }
 
+  /// Итог восстановления (задача 5.4.2): сообщение внизу экрана и снятое
+  /// выделение. Без него после «Восстановление началось» не было ни слова об
+  /// успехе или ошибке, а отмеченные файлы оставались отмеченными, будто их
+  /// ещё нужно восстанавливать.
+  void _restoreFinished(Map<String, Object?> data) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = (data['result'] as Map<String, Object?>?) ?? const {};
+    final summary = l10n.snapshotSummary(
+      l10n.filesCount(result['files'] as int? ?? 0),
+      formatSize(l10n, result['bytes'] as int? ?? 0),
+    );
+    final error = data['error'];
+    final text = switch (data['outcome']) {
+      'ok' => l10n.restoreDone(summary),
+      'partial' => l10n.restoreDonePartial(summary),
+      'cancelled' => l10n.restoreCancelledOutcome,
+      _ =>
+        error is String && error.isNotEmpty
+            ? l10n.restoreFailedOutcome(error)
+            : l10n.restoreFailedNoReason,
+    };
+    setState(() => _finishedRestores++);
+    // «Восстановление началось» уже неактуально: его сообщение может ещё
+    // висеть на экране или ждать в очереди.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 8)),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -189,6 +230,10 @@ class _RestoreScreenState extends State<RestoreScreen> {
         final status = agent.status;
         final job = status?['job'] as Map<String, Object?>?;
         final restoring = job != null && job['kind'] == 'restore';
+        final last = status?['lastRestore'] as Map<String, Object?>?;
+        final lastRestore = !restoring && last != null
+            ? LastRestore(record: last)
+            : null;
         final current = restoring
             ? Section(
                 title: l10n.restoreCurrent,
@@ -211,11 +256,18 @@ class _RestoreScreenState extends State<RestoreScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (current != null) ...[current, const SizedBox(height: 16)],
+                // Итог только что закончившегося восстановления — с файлами,
+                // ошибками и путями, а не только сообщение внизу экрана.
+                if (lastRestore != null) ...[
+                  lastRestore,
+                  const SizedBox(height: 16),
+                ],
                 Expanded(
                   child: SnapshotBrowser(
                     key: ValueKey(snapshot['id']),
                     agent: agent,
                     snapshot: snapshot,
+                    selectionEpoch: _finishedRestores,
                     onClose: () => setState(() => _open = null),
                     onRestore: _restore,
                   ),
@@ -225,7 +277,6 @@ class _RestoreScreenState extends State<RestoreScreen> {
           );
         }
         final snapshots = _snapshots;
-        final last = status?['lastRestore'] as Map<String, Object?>?;
         final forgetting = job != null && job['kind'] == 'forget'
             ? Section(
                 title: l10n.jobForget,
@@ -237,7 +288,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
           children: [
             ?current,
             ?forgetting,
-            if (!restoring && last != null) LastRestore(record: last),
+            ?lastRestore,
             Section(
               title: l10n.snapshots,
               trailing: IconButton(

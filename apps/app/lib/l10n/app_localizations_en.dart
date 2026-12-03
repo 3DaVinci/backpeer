@@ -1422,7 +1422,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearSelection => 'Clear selection';
 
   @override
-  String get selectAll => 'Select all files and folders';
+  String get selectAllInFolder => 'Select everything in this folder';
+
+  @override
+  String get selectAllFound => 'Select all found';
+
+  @override
+  String get selectionLocked =>
+      'The whole folder is selected: clear “Select everything” to pick individual files';
 
   @override
   String get fileVersions => 'File versions';
@@ -1506,6 +1513,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreCurrent => 'Restore in progress';
+
+  @override
+  String restoreDone(String summary) {
+    return 'Restore finished: $summary';
+  }
+
+  @override
+  String restoreDonePartial(String summary) {
+    return 'Restore finished with warnings: $summary';
+  }
+
+  @override
+  String get restoreCancelledOutcome => 'Restore stopped';
+
+  @override
+  String restoreFailedOutcome(String error) {
+    return 'Restore failed: $error';
+  }
+
+  @override
+  String get restoreFailedNoReason => 'Restore failed';
 
   @override
   String waitingTitle(int count) {

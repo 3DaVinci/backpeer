@@ -1441,7 +1441,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get clearSelection => 'Снять выделение';
 
   @override
-  String get selectAll => 'Выбрать все файлы и папки';
+  String get selectAllInFolder => 'Выбрать всё в этой папке';
+
+  @override
+  String get selectAllFound => 'Выбрать все найденные';
+
+  @override
+  String get selectionLocked =>
+      'Папка отмечена целиком: снимите «Выбрать всё», чтобы отмечать отдельные файлы';
 
   @override
   String get fileVersions => 'Версии файла';
@@ -1525,6 +1532,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get restoreCurrent => 'Текущее восстановление';
+
+  @override
+  String restoreDone(String summary) {
+    return 'Восстановление завершено: $summary';
+  }
+
+  @override
+  String restoreDonePartial(String summary) {
+    return 'Восстановление завершено с замечаниями: $summary';
+  }
+
+  @override
+  String get restoreCancelledOutcome => 'Восстановление остановлено';
+
+  @override
+  String restoreFailedOutcome(String error) {
+    return 'Восстановление не удалось: $error';
+  }
+
+  @override
+  String get restoreFailedNoReason => 'Восстановление не удалось';
 
   @override
   String waitingTitle(int count) {

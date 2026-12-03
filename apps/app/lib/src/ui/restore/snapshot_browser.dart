@@ -19,10 +19,7 @@ String sourcePath(List<String> path) {
 }
 
 /// Восстановить [paths] (пусто — весь снимок) из снимка [snapshot].
-typedef RestoreRequest = void Function(
-  String snapshot,
-  List<List<String>> paths,
-);
+typedef RestoreRequest = void Function(String snapshot, List<String> paths);
 
 /// Дерево файлов снимка (задача 5.4.1): каталог читается, только когда
 /// его открыли, и постранично (метод агента `tree` с `offset` и `limit`) —
@@ -62,8 +59,8 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
   /// Ответы для прежнего каталога после перехода не нужны.
   var _generation = 0;
 
-  /// Отмеченное: путь в исходном виде → имена от корня.
-  final _selected = <String, List<String>>{};
+  /// Отмеченное: путь в исходном виде.
+  final _selected = <String>{};
 
   final _query = TextEditingController();
   Map<String, Object?>? _found;
@@ -162,11 +159,124 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
   }
 
   void _toggle(List<String> path, {required bool on}) {
+    final source = sourcePath(path);
     setState(() {
       if (on) {
-        _selected[sourcePath(path)] = path;
+        _selected.add(source);
       } else {
-        _selected.remove(sourcePath(path));
+        _selected.remove(source);
+      }
+    });
+  }
+
+  /// Путь найденного элемента в исходном виде.
+  static String _matchSource(Map<String, Object?> match) => sourcePath([
+    for (final n in match['path']! as List<Object?>) n! as String,
+  ]);
+
+  /// Что показывает общая галочка: `true` — выбрано всё в текущем
+  /// каталоге (или все найденные), `null` — часть, `false` — ничего.
+  bool? _allSelected(List<Map<String, Object?>> matches) {
+    if (_found != null) {
+      if (matches.isEmpty) return false;
+      final sources = [for (final m in matches) _matchSource(m)];
+      final selected = sources.where(_selected.contains).length;
+      return selected == 0
+          ? false
+          : selected == sources.length
+          ? true
+          : null;
+    }
+    final total = _total ?? 0;
+    if (total == 0) return false;
+    if (_path.isNotEmpty) {
+      final current = sourcePath(_path);
+      // Выбран сам каталог или его предок: внутри всё уже отмечено.
+      if (_selected.any((s) => s == current || current.startsWith('$s/'))) {
+        return true;
+      }
+      return _selected.any((s) => s.startsWith('$current/')) ? null : false;
+    }
+    final roots = _loadedRoots();
+    if (roots.isEmpty) return false;
+    final selected = roots.where(_selected.contains).length;
+    if (selected == 0) return false;
+    return selected == roots.length && roots.length == total ? true : null;
+  }
+
+  /// Корни бэкапа из уже прочитанных страниц текущего каталога (корень).
+  List<String> _loadedRoots() {
+    final total = _total ?? 0;
+    final roots = <String>[];
+    for (var page = 0; page * SnapshotBrowser.pageSize < total; page++) {
+      for (final entry in _pages[page] ?? const <Map<String, Object?>>[]) {
+        roots.add(sourcePath([entry['name']! as String]));
+      }
+    }
+    return roots;
+  }
+
+  /// Все корни бэкапа — со всех страниц (их немного: по числу папок).
+  Future<List<String>> _rootPaths() async {
+    final total = _total ?? 0;
+    for (var page = 0; page * SnapshotBrowser.pageSize < total; page++) {
+      await _loadPage(page);
+    }
+    return [
+      for (var i = 0; i < total; i++)
+        if (_entry(i) case final entry?) sourcePath([entry['name']! as String]),
+    ];
+  }
+
+  /// Общая галочка: отметить или снять всё в текущем каталоге (в поиске —
+  /// все найденные). Каталог отмечается сам: восстановление папки и так
+  /// возвращает всё внутри, поэтому миллион файлов не перечисляется.
+  Future<void> _selectAll(
+    List<Map<String, Object?>> matches, {
+    required bool on,
+  }) async {
+    if (_found != null) {
+      final sources = [for (final m in matches) _matchSource(m)];
+      setState(() {
+        if (on) {
+          _selected.addAll(sources);
+        } else {
+          _selected.removeAll(sources);
+        }
+      });
+      return;
+    }
+    if (_path.isNotEmpty) {
+      final current = sourcePath(_path);
+      setState(() {
+        if (on) {
+          // Предок уже выбран — всё внутри уже восстанавливается.
+          if (_selected.any((s) => s == current || current.startsWith('$s/'))) {
+            return;
+          }
+          // Дети предка не нужны: выбранный каталог возвращает их сам.
+          _selected.removeWhere((s) => s.startsWith('$current/'));
+          _selected.add(current);
+        } else {
+          _selected.removeWhere(
+            (s) =>
+                s == current ||
+                s.startsWith('$current/') ||
+                current.startsWith('$s/'),
+          );
+        }
+      });
+      return;
+    }
+    final roots = await _rootPaths();
+    if (!mounted) return;
+    setState(() {
+      if (on) {
+        _selected.addAll(roots);
+      } else {
+        _selected.removeWhere(
+          (s) => roots.any((root) => s == root || s.startsWith('$root/')),
+        );
       }
     });
   }
@@ -177,7 +287,7 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
       agent: widget.agent,
       path: path,
     );
-    if (snapshot != null) widget.onRestore(snapshot, [path]);
+    if (snapshot != null) widget.onRestore(snapshot, [sourcePath(path)]);
   }
 
   @override
@@ -189,6 +299,9 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
       for (final m in (found?['matches'] as List<Object?>?) ?? const [])
         m! as Map<String, Object?>,
     ];
+    // Общая галочка: всё в текущем каталоге или все найденные.
+    final canSelectAll = found != null ? matches.isNotEmpty : (_total ?? 0) > 0;
+    final allSelected = _allSelected(matches);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -253,6 +366,20 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
+        if (canSelectAll)
+          Row(
+            children: [
+              Checkbox(
+                key: const ValueKey('select-all'),
+                tristate: true,
+                value: allSelected,
+                onChanged: (_) =>
+                    unawaited(_selectAll(matches, on: allSelected != true)),
+                semanticLabel: l10n.selectAll,
+              ),
+              Text(l10n.selectAll),
+            ],
+          ),
         const SizedBox(height: 8),
         Expanded(
           child: Card(
@@ -272,7 +399,7 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
                             return _EntryTile(
                               entry: m,
                               location: sourcePath(path),
-                              selected: _selected.containsKey(sourcePath(path)),
+                              selected: _selected.contains(sourcePath(path)),
                               onSelect: ({required on}) =>
                                   _toggle(path, on: on),
                               onOpen: () => _open(path),
@@ -295,7 +422,7 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
                         final path = [..._path, entry['name']! as String];
                         return _EntryTile(
                           entry: entry,
-                          selected: _selected.containsKey(sourcePath(path)),
+                          selected: _selected.contains(sourcePath(path)),
                           onSelect: ({required on}) => _toggle(path, on: on),
                           onOpen: () => _open(path),
                           onVersions: () => _versions(path),
@@ -313,7 +440,7 @@ class _SnapshotBrowserState extends State<SnapshotBrowser> {
           children: [
             FilledButton.icon(
               onPressed: widget.agent.state == LinkState.connected
-                  ? () => widget.onRestore(_id, _selected.values.toList())
+                  ? () => widget.onRestore(_id, _selected.toList())
                   : null,
               icon: const Icon(Icons.restore),
               label: Text(

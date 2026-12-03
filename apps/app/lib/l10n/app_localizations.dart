@@ -2420,6 +2420,12 @@ abstract class AppLocalizations {
   /// **'Снять выделение'**
   String get clearSelection;
 
+  /// No description provided for @selectAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать все файлы и папки'**
+  String get selectAll;
+
   /// No description provided for @fileVersions.
   ///
   /// In ru, this message translates to:

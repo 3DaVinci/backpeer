@@ -180,6 +180,12 @@ Future<RestoreResult> runRestore({
   if (target == null && !originalLocation) {
     throw ArgumentError('нужен target или originalLocation');
   }
+  // Пустой путь в выборе не должен означать «весь снимок»: иначе ошибка
+  // вызова тихо восстанавливает всё.
+  final selected = [for (final p in paths) _normalize(p)];
+  if (selected.any((p) => p.isEmpty)) {
+    throw ArgumentError.value(paths, 'paths', 'пустой путь');
+  }
   final watch = Stopwatch()..start();
   final catalog = SnapshotCatalog(
     crypto: crypto,
@@ -198,7 +204,7 @@ Future<RestoreResult> runRestore({
     ),
     writer: writer ?? FileSystemWriter.forPlatform(),
     fs: TreeWalker.defaultFileSystem(),
-    selected: [for (final p in paths) _normalize(p)],
+    selected: selected,
     existing:
         existing ?? (overwrite ? ExistingFiles.overwrite : ExistingFiles.skip),
     renameSuffix: renameSuffix,
@@ -407,17 +413,25 @@ final class _Restorer {
   /// Узел входит в выбор сам или ведёт к выбранному (предок).
   bool wanted(String logical) =>
       selected.isEmpty ||
-      selected.any(
-        (s) =>
-            s == logical ||
-            s.startsWith('$logical/') ||
-            logical.startsWith('$s/'),
-      );
+      selected.any((s) => _inside(s, logical) || _inside(logical, s));
 
   /// Выбран целиком (сам или потомок выбранного).
   bool _whole(String logical) =>
-      selected.isEmpty ||
-      selected.any((s) => s == logical || logical.startsWith('$s/'));
+      selected.isEmpty || selected.any((s) => _inside(logical, s));
+
+  /// [path] — [base] или внутри него; корень `/` не даёт двойной косой
+  /// черты (`/etc` внутри `/`).
+  static bool _inside(String path, String base) {
+    if (path == base) return true;
+    if (base.isEmpty) return false;
+    return base == '/' ? path.startsWith('/') : path.startsWith('$base/');
+  }
+
+  /// Логический путь ребёнка: у корня `/` не появляется `//имя`.
+  static String _child(String parent, String name) {
+    if (parent.isEmpty) return name;
+    return parent == '/' ? '/$name' : '$parent/$name';
+  }
 
   /// Объём файлов выбранных путей по деревьям снимка; дерево не
   /// прочитать (узлы не в сети) — `null`: доля и оставшееся время не
@@ -428,7 +442,9 @@ final class _Restorer {
       for (final node in tree.nodes) {
         cancel.check();
         final name = utf8.decode(node.name, allowMalformed: true);
-        final logical = parent == null ? _normalize(name) : '$parent/$name';
+        final logical = parent == null
+            ? _normalize(name)
+            : _child(parent, name);
         if (!wanted(logical)) continue;
         if (node.type == pb.NodeType.NODE_TYPE_DIRECTORY) {
           await walk(await this.tree(_ids(node.subtree)), logical);
@@ -504,7 +520,7 @@ final class _Restorer {
     try {
       for (final child in children.nodes) {
         final name = utf8.decode(child.name, allowMalformed: true);
-        final childLogical = '$logical/$name';
+        final childLogical = _child(logical, name);
         if (!wanted(childLogical)) continue;
         await this.node(
           child,

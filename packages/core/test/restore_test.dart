@@ -168,6 +168,13 @@ void main() {
     expect(file.readAsStringSync(), 'глубоко');
   });
 
+  test('пустой путь в выборе — ошибка, а не весь снимок', () async {
+    await expectLater(
+      restore(Directory('${dir.path}/out'), paths: ['']),
+      throwsArgumentError,
+    );
+  });
+
   test('выбранный путь: объём считается заранее', () async {
     final target = Directory('${dir.path}/out');
     final seen = <int?>[];
@@ -224,6 +231,22 @@ void main() {
     expect(result.skippedExisting.single, endsWith('run.sh'));
     expect(Directory('${dir.path}/unused').existsSync(), isFalse);
   });
+
+  test(
+    'на исходное место: выбранный путь не тянет за собой остальное',
+    () async {
+      final outside = File('${data.path}/a.bin')..deleteSync();
+      final result = await restore(
+        Directory('${dir.path}/unused'),
+        originalLocation: true,
+        paths: ['${data.path}/sub'],
+      );
+      expect(result.errors, isEmpty);
+      expect(File('${data.path}/sub/deep/z.txt').existsSync(), isTrue);
+      // Удалённый файл вне выбора не восстановлен.
+      expect(outside.existsSync(), isFalse);
+    },
+  );
 
   test('потеряны любые n − k узлов — восстановление проходит', () async {
     for (var i = 0; i < 10; i++) {

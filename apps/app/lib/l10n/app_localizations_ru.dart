@@ -1441,6 +1441,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get clearSelection => 'Снять выделение';
 
   @override
+  String get selectAll => 'Выбрать все файлы и папки';
+
+  @override
   String get fileVersions => 'Версии файла';
 
   @override

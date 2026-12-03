@@ -176,6 +176,14 @@ void main() {
       client.call('restore', {
         'snapshot': newest,
         'originalLocation': true,
+        'paths': [''],
+      }),
+      code('bad_request'),
+    );
+    await expectLater(
+      client.call('restore', {
+        'snapshot': newest,
+        'originalLocation': true,
         'existing': 'merge',
       }),
       code('bad_request'),

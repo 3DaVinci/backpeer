@@ -452,6 +452,7 @@
   "@selectedCount": {"placeholders": {"count": {"type": "int"}}},
   "restoreSelected": "Восстановить выбранное",
   "clearSelection": "Снять выделение",
+  "selectAll": "Выбрать все файлы и папки",
   "fileVersions": "Версии файла",
   "versionsTitle": "Версии «{name}»",
   "@versionsTitle": {"placeholders": {"name": {"type": "String"}}},

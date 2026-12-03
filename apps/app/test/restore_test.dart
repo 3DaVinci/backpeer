@@ -254,7 +254,7 @@ void main() {
     expect(find.text('Найдено: 1'), findsOneWidget);
     expect(find.textContaining('$_root/отчёт.odt'), findsOneWidget);
 
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.text('отчёт.odt'));
     await tester.pumpAndSettle();
     expect(find.text('Выбрано: 1'), findsOneWidget);
     await tester.tap(find.text('Восстановить выбранное'));
@@ -271,6 +271,134 @@ void main() {
       'waitMinutes': 60,
     });
     expect(find.textContaining('Восстановление началось'), findsOneWidget);
+  });
+
+  testWidgets('отдельный файл из дерева: восстанавливается только он', (
+    tester,
+  ) async {
+    final a = agent();
+    await openRestore(tester, a);
+    await tester.tap(find.byKey(const ValueKey('snapshot-$_id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_root));
+    await tester.pumpAndSettle();
+    // Файл в папке — флажок на строке, а не «всё».
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'отчёт.odt'),
+        matching: find.byType(Checkbox),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+    await tester.tap(find.text('Восстановить выбранное'));
+    await tester.pumpAndSettle();
+    expect(find.text('Что: $_root/отчёт.odt'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('restore-start')));
+    await tester.pumpAndSettle();
+    expect(a.last('restore')['paths'], ['$_root/отчёт.odt']);
+  });
+
+  testWidgets('выделение не теряется при обновлении состояния агента', (
+    tester,
+  ) async {
+    final a = agent();
+    await openRestore(tester, a);
+    await tester.tap(find.byKey(const ValueKey('snapshot-$_id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_root));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('отчёт.odt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+
+    // Над деревом появляется карточка текущего задания — выделение остаётся.
+    a.update(
+      status: agentStatus(
+        status: 'working',
+        job: {
+          'kind': 'restore',
+          'trigger': 'manual',
+          'progress': {'files': 1},
+        },
+      ),
+    );
+    // Не pumpAndSettle: индикатор в карточке задания анимируется вечно.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+    expect(find.text('Восстановить выбранное'), findsOneWidget);
+  });
+
+  testWidgets('общая галочка: выбрать всё в папке и снять', (tester) async {
+    final a = agent();
+    await openRestore(tester, a);
+    await tester.tap(find.byKey(const ValueKey('snapshot-$_id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_root));
+    await tester.pumpAndSettle();
+
+    final selectAll = find.byKey(const ValueKey('select-all'));
+    expect(tester.widget<Checkbox>(selectAll).value, isFalse);
+
+    // Отмечен один файл — общая галочка в промежуточном состоянии.
+    await tester.tap(find.text('отчёт.odt'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(selectAll).value, isNull);
+
+    // Она отмечает весь каталог; восстанавливается он сам, а не миллион
+    // строк по одной.
+    await tester.tap(selectAll);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(selectAll).value, isTrue);
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+    await tester.tap(find.text('Восстановить выбранное'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restore-start')));
+    await tester.pumpAndSettle();
+    expect(a.last('restore')['paths'], [_root]);
+
+    // Повторное нажатие снимает выделение.
+    await tester.tap(selectAll);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(selectAll).value, isFalse);
+    expect(find.text('Восстановить всё'), findsOneWidget);
+  });
+
+  testWidgets('общая галочка в корне снимка и в поиске', (tester) async {
+    final a = agent();
+    await openRestore(tester, a);
+    await tester.tap(find.byKey(const ValueKey('snapshot-$_id')));
+    await tester.pumpAndSettle();
+
+    // Корень: отмечены все корни бэкапа.
+    await tester.tap(find.byKey(const ValueKey('select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+    await tester.tap(find.text('Восстановить выбранное'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restore-start')));
+    await tester.pumpAndSettle();
+    expect(a.last('restore')['paths'], [_root]);
+    // Дать снекбару «Восстановление началось» уйти: он закрывает кнопку внизу.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Снимаем выделение (кнопка внизу под снекбаром — берём галочку сверху),
+    // затем поиск: отмечается всё найденное.
+    await tester.tap(find.byKey(const ValueKey('select-all')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('search')), 'отчёт');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+    await tester.tap(find.text('Восстановить выбранное'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restore-start')));
+    await tester.pumpAndSettle();
+    expect(a.last('restore')['paths'], ['$_root/отчёт.odt']);
   });
 
   testWidgets('версии файла: восстановить старую в другую папку с заменой', (

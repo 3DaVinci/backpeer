@@ -405,6 +405,7 @@
   "selectedCount": "Selected: {count}",
   "restoreSelected": "Restore selected",
   "clearSelection": "Clear selection",
+  "selectAll": "Select all files and folders",
   "fileVersions": "File versions",
   "versionsTitle": "Versions of “{name}”",
   "versionChanged": "changed",

@@ -1298,8 +1298,12 @@ final class BackupAgent {
     }
     final paths = params['paths'];
     if (paths != null &&
-        (paths is! List<Object?> || paths.any((p) => p is! String))) {
-      throw const ControlException('bad_request', 'paths — список строк');
+        (paths is! List<Object?> ||
+            paths.any((p) => p is! String || p.trim().isEmpty))) {
+      throw const ControlException(
+        'bad_request',
+        'paths — список непустых строк',
+      );
     }
   }
 

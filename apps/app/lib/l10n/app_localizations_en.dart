@@ -1422,6 +1422,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearSelection => 'Clear selection';
 
   @override
+  String get selectAll => 'Select all files and folders';
+
+  @override
   String get fileVersions => 'File versions';
 
   @override

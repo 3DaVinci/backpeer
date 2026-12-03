@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:app/l10n/app_localizations.dart';
 import 'package:app/src/app_scope.dart';
-import 'package:app/src/ui/restore/snapshot_browser.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Куда и как восстановить (задача 5.4.2): на исходное место или в другую
@@ -11,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 Future<Map<String, Object?>?> showRestoreDialog(
   BuildContext context, {
   required String snapshot,
-  required List<List<String>> paths,
+  required List<String> paths,
 }) => showDialog<Map<String, Object?>>(
   context: context,
   builder: (context) => _RestoreDialog(snapshot: snapshot, paths: paths),
@@ -30,7 +29,7 @@ class _RestoreDialog extends StatefulWidget {
   const new({required this.snapshot, required this.paths});
 
   final String snapshot;
-  final List<List<String>> paths;
+  final List<String> paths;
 
   @override
   State<_RestoreDialog> createState() => _RestoreDialogState();
@@ -75,8 +74,7 @@ class _RestoreDialogState extends State<_RestoreDialog> {
     final l10n = AppLocalizations.of(context);
     Navigator.of(context).pop(<String, Object?>{
       'snapshot': widget.snapshot,
-      if (widget.paths.isNotEmpty)
-        'paths': [for (final p in widget.paths) sourcePath(p)],
+      if (widget.paths.isNotEmpty) 'paths': widget.paths,
       if (_where == _Where.original)
         'originalLocation': true
       else
@@ -94,7 +92,7 @@ class _RestoreDialogState extends State<_RestoreDialog> {
     final what = widget.paths.isEmpty
         ? l10n.restoreWholeSnapshot
         : widget.paths.length == 1
-        ? sourcePath(widget.paths.single)
+        ? widget.paths.single
         : l10n.selectedCount(widget.paths.length);
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 4),

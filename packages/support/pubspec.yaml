@@ -1,0 +1,25 @@
+name: support
+description: "Telegram-бот поддержки Backpeer: обращения клиентов и ответы оператора из веб-панели. Без Flutter."
+version: 0.0.10
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  # Команды serve, check, token и health (BSD-3-Clause).
+  args: ^2.7.0
+  # Версия продукта, журнал JSON Lines и ограничитель частоты.
+  core: ^0.0.10
+  # Журнал службы (BSD-3-Clause).
+  logging: ^1.3.0
+  # HTTP API для панели оператора (BSD-3-Clause).
+  shelf: ^1.4.3
+  # Обращения, сообщения и состояние бота (MIT).
+  sqlite3: ^3.7.1
+  # Файл настроек (MIT), как у координатора и узла.
+  yaml: ^3.1.4
+
+dev_dependencies:
+  test: ^1.31.1

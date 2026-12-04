@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [coordinator, node, relay, cli, admin]
+        image: [coordinator, node, relay, cli, admin, support]
         arch: [amd64, arm64]
         include:
           - arch: amd64
@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [coordinator, node, relay, cli, admin]
+        image: [coordinator, node, relay, cli, admin, support]
     steps:
       - name: Имя образа в нижнем регистре
         id: image

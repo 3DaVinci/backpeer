@@ -19,3 +19,13 @@ ADR
 docs
 test-vectors
 packages/*/test
+
+# Локальные кеши проверок и секреты поддержки/панели: в контекст сборки
+# они попадать не должны.
+.pub-cache
+.dart-home
+.docker-config
+secrets
+admin.yaml
+support.yaml
+*.token

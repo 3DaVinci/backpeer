@@ -179,6 +179,41 @@ Future<int> _check(AdminConfig config) async {
         '(${reports.existsSync() ? 'есть' : 'будет создана'})',
       )
       ..writeln('Операторов: ${config.users.length}');
+    if (config.supportEnabled) {
+      final token = readSupportTokenFile(config.supportTokenFile!);
+      final client = SupportClient(
+        baseUri: Uri.parse(config.supportUrl!),
+        token: token,
+        timeout: config.supportTimeout,
+      );
+      try {
+        final summary = await client.summary();
+        final bot = summary['bot'] is Map
+            ? summary['bot']! as Map
+            : const <String, Object?>{};
+        stdout
+          ..writeln(
+            'Поддержка: ${config.supportUrl} '
+            '(бот ${bot['username'] ?? '—'})',
+          )
+          ..writeln(
+            'Обращения: открытых ${summary['openDialogs']}, '
+            'непрочитанных ${summary['unreadMessages']}',
+          );
+      } on SupportClientException catch (e) {
+        if (e.status == 401) {
+          stderr.writeln('Поддержка: служба отклонила токен панели');
+          return 1;
+        }
+        // Поддержка — отдельная служба: её недоступность не делает панель
+        // нездоровой, иначе Docker healthcheck перезапускал бы панель.
+        stderr.writeln('Поддержка недоступна (панель работает): $e');
+      } on Object catch (e) {
+        stderr.writeln('Поддержка недоступна (панель работает): $e');
+      } finally {
+        client.close(force: true);
+      }
+    }
     return 0;
   } on AdminAccessException catch (e) {
     stderr.writeln('Нет прав: ${e.message}');

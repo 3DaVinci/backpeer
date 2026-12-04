@@ -94,4 +94,45 @@ void main() {
     expect(config.host, '0.0.0.0');
     expect(config.database.maxConnections, 4);
   });
+
+  test('поддержка: адрес и токен задаются вместе', () {
+    final config = AdminConfig.parse(
+      '${_yaml()}'
+      'support:\n'
+      '  url: http://support:8093/\n'
+      '  token_file: /run/secrets/support.token\n'
+      '  timeout_seconds: 5\n',
+      {},
+    );
+    expect(config.supportEnabled, isTrue);
+    expect(config.supportUrl, 'http://support:8093');
+    expect(config.supportTokenFile, '/run/secrets/support.token');
+    expect(config.supportTimeout, const Duration(seconds: 5));
+    expect(
+      () => AdminConfig.parse(
+        '${_yaml()}'
+        'support:\n'
+        '  url: http://support:8093\n',
+        {},
+      ),
+      throwsA(
+        isA<AdminConfigException>().having(
+          (e) => e.message,
+          'message',
+          contains('вместе'),
+        ),
+      ),
+    );
+    expect(
+      () => AdminConfig.parse(
+        '${_yaml()}'
+        'support:\n'
+        '  url: http://support:8093\n'
+        '  token_file: /run/secrets/support.token\n'
+        '  timeout_seconds: 0\n',
+        {},
+      ),
+      throwsA(isA<AdminConfigException>()),
+    );
+  });
 }

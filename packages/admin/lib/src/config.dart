@@ -46,6 +46,9 @@ final class AdminConfig {
     this.onlineWindow = const Duration(minutes: 15),
     this.probation = const Duration(hours: 72),
     this.economy = const EconomyPolicy(),
+    this.supportUrl,
+    this.supportTokenFile,
+    this.supportTimeout = const Duration(seconds: 10),
     this.logLevel = Level.INFO,
   });
 
@@ -164,6 +167,19 @@ final class AdminConfig {
   /// координатора, иначе квота в панели разойдётся с `GetQuota`.
   final EconomyPolicy economy;
 
+  /// `support.url`: внутренний адрес службы поддержки, например
+  /// `http://support:8093`. Пусто — раздел «Поддержка» выключен.
+  final String? supportUrl;
+
+  /// `support.token_file`: общий токен панели и службы поддержки.
+  final String? supportTokenFile;
+
+  /// Таймаут запроса к службе поддержки.
+  final Duration supportTimeout;
+
+  /// Настроена ли интеграция с поддержкой.
+  bool get supportEnabled => supportUrl != null;
+
   /// `log.level`.
   final Level logLevel;
 
@@ -205,6 +221,9 @@ final class AdminConfig {
     'economy.barter_ratio',
     'economy.starter_credits',
     'economy.grace_days',
+    'support.url',
+    'support.token_file',
+    'support.timeout_seconds',
     'log.level',
   };
 }
@@ -217,6 +236,13 @@ final class _Reader {
   AdminConfig build() {
     const d = AdminConfig();
     const db = DatabaseConfig();
+    final supportUrl = _supportUrl();
+    final supportTokenFile = _supportTokenFile();
+    if ((supportUrl == null) != (supportTokenFile == null)) {
+      throw const AdminConfigException(
+        'support.url и support.token_file задаются вместе или не задаются',
+      );
+    }
     final password = _password();
     var publicUrl = _string('listen.public_url');
     if (publicUrl != null) {
@@ -290,6 +316,11 @@ final class _Reader {
       probation: Duration(
         hours:
             _int('network.probation_hours', 0, 24 * 365) ?? d.probation.inHours,
+      ),
+      supportUrl: supportUrl,
+      supportTokenFile: supportTokenFile,
+      supportTimeout: Duration(
+        seconds: _int('support.timeout_seconds', 1, 60) ?? 10,
       ),
       economy: EconomyPolicy(
         dataCreditsPerTbMonth:
@@ -413,6 +444,32 @@ final class _Reader {
       throw AdminConfigException('$key: одно из ${options.keys.join(', ')}');
     }
     return found;
+  }
+
+  String? _supportUrl() {
+    final value = _string('support.url');
+    if (value == null || value.isEmpty) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/')) {
+      throw const AdminConfigException(
+        'support.url должен быть вида http://support:8093',
+      );
+    }
+    return value.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  String? _supportTokenFile() {
+    final value = _string('support.token_file');
+    if (value == null || value.isEmpty) return null;
+    if (value.length > 4096) {
+      throw const AdminConfigException('support.token_file: слишком длинный');
+    }
+    return value;
   }
 
   String? _role(String key) {

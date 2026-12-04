@@ -36,3 +36,10 @@ apps/admin/dist/
 
 # Справочник geoip (DB-IP Lite) для стенда: данные большие, лицензия CC BY
 /geoip/
+
+# Локальные кеши проверок (dart pub get, когда домашний кеш недоступен)
+.pub-cache/
+.dart-home/
+secrets/
+support.yaml
+.docker-config/

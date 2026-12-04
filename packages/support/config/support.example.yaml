@@ -1,0 +1,44 @@
+# Настройки службы поддержки Backpeer (docs/ops/support.md).
+# Файл — 0640, группа администраторов; токены лежат отдельными файлами.
+# Любой ключ можно задать переменной FS_SUPPORT_<РАЗДЕЛ>_<КЛЮЧ>,
+# например FS_SUPPORT_API_PORT=8093.
+
+telegram:
+  # Токен от @BotFather. Файл 0600, только для пользователя службы.
+  token_file: /etc/backpeer-support/telegram.token
+  api_base: https://api.telegram.org
+  # Сколько секунд Telegram держит getUpdates; HTTP-запрос ждёт на 10 с больше.
+  poll_timeout_seconds: 25
+
+api:
+  # Снаружи не открывается: панель ходит сюда по приватной сети.
+  host: 127.0.0.1
+  port: 8093
+  # Общий с панелью токен (support.token_file в admin.yaml).
+  token_file: /etc/backpeer-support/api.token
+
+database:
+  path: /var/lib/backpeer-support/support.db
+  # Закрытые обращения старше этого срока удаляются; открытые — никогда.
+  retention_days: 365
+
+limits:
+  messages_per_minute: 10
+  messages_burst: 5
+  max_message_chars: 4000
+  max_reply_chars: 4000
+  max_body_bytes: 16384
+  request_timeout_seconds: 10
+
+bot:
+  welcome: |
+    Здравствуйте! Это поддержка Backpeer.
+
+    Опишите проблему одним сообщением: что вы делали, что произошло и когда. Если знаете логин учётной записи — укажите его, так оператор быстрее найдёт ваш случай.
+
+    Ответ придёт в этот чат. Команды: /help — подсказка, /close — закрыть обращение.
+
+    Не присылайте пароли, фразы восстановления и ключи: поддержка их не спрашивает.
+
+log:
+  level: info

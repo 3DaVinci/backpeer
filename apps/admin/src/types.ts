@@ -519,6 +519,10 @@ export interface SystemInfo {
     cookieSecure: boolean;
     trustForwardedFor: boolean;
     readOnlyRole: string;
+    support: {
+      enabled: boolean;
+      url: string | null;
+    };
     economy: {
       dataCreditsPerTbMonth: number;
       storeCreditsPerTbMonth: number;
@@ -527,4 +531,64 @@ export interface SystemInfo {
       graceDays: number;
     };
   };
+}
+
+export interface SupportUser {
+  userId: number;
+  chatId: number;
+  username: string | null;
+  firstName: string;
+  lastName: string;
+  name: string;
+}
+
+export interface SupportMessage {
+  id: number;
+  direction: 'in' | 'out' | 'note';
+  text: string;
+  at: string;
+  operator: string | null;
+  telegramMessageId: number | null;
+}
+
+export interface SupportDialogSummary {
+  id: number;
+  status: 'open' | 'closed';
+  user: SupportUser;
+  createdAt: string;
+  updatedAt: string;
+  lastMessageAt: string;
+  unread: number;
+  closedAt: string | null;
+  closedBy: string | null;
+  lastMessage: SupportMessage | null;
+}
+
+export interface SupportDialogDetail extends SupportDialogSummary {
+  messages: SupportMessage[];
+}
+
+export interface SupportBotStatus {
+  username: string | null;
+  lastPollAt: string | null;
+  lastError: string | null;
+}
+
+export interface SupportSummary {
+  openDialogs: number;
+  unreadDialogs: number;
+  unreadMessages: number;
+  closed24h: number;
+  inbound24h: number;
+  outbound24h: number;
+  oldestWaitingAt: string | null;
+  bot: SupportBotStatus;
+}
+
+export interface SupportDialogPage {
+  items: SupportDialogSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: SupportSummary;
 }

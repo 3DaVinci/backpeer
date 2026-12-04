@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 import { LogoMark } from './Logo';
+import { useSupportUnread } from '../api';
 import { Link, navigate } from '../lib/router';
 
 const nav = [
@@ -10,6 +11,7 @@ const nav = [
   { href: '/network', label: 'Сеть и данные', icon: 'network' as const },
   { href: '/segments', label: 'Сегменты', icon: 'nodes' as const },
   { href: '/economy', label: 'Экономика', icon: 'economy' as const },
+  { href: '/support', label: 'Поддержка', icon: 'chat' as const },
   { href: '/reports', label: 'Отчёты о сбоях', icon: 'bug' as const },
   { href: '/journal', label: 'Журнал', icon: 'journal' as const },
   { href: '/system', label: 'Система', icon: 'system' as const },
@@ -24,6 +26,7 @@ function sectionTitle(path: string): string {
   if (path.startsWith('/segments')) return 'Сегменты';
   if (path.startsWith('/network')) return 'Сеть и данные';
   if (path.startsWith('/economy')) return 'Экономика';
+  if (path.startsWith('/support')) return 'Поддержка';
   if (path.startsWith('/reports/')) return 'Отчёт о сбое';
   if (path.startsWith('/reports')) return 'Отчёты о сбоях';
   if (path.startsWith('/journal')) return 'Журнал оператора';
@@ -42,6 +45,7 @@ export function Layout({
   onLogout: () => void;
   children: ReactNode;
 }) {
+  const supportUnread = useSupportUnread();
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -53,7 +57,7 @@ export function Layout({
           </span>
         </Link>
         <div className="readonly-pill">
-          <Icon name="eye" size={14} /> только просмотр
+          <Icon name="eye" size={14} /> данные сети — только чтение
         </div>
         <nav className="nav" aria-label="Разделы">
           {nav.map((item) => {
@@ -68,14 +72,19 @@ export function Layout({
                 className={active ? 'nav-item active' : 'nav-item'}
               >
                 <Icon name={item.icon} size={17} />
-                {item.label}
+                <span className="nav-label">{item.label}</span>
+                {item.href === '/support' && supportUnread > 0 && (
+                  <span className="nav-badge" aria-label="Непрочитанные">
+                    {supportUnread > 99 ? '99+' : supportUnread}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
         <div className="sidebar-foot">
-          <span className="muted">Изменения — только через</span>
-          <code>coordinator admin</code>
+          <span className="muted">Данные сети — только чтение</span>
+          <span className="muted">Ответы клиентам — в «Поддержке»</span>
         </div>
       </aside>
       <div className="main">

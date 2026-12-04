@@ -2,7 +2,7 @@
   "name": "backpeer-admin",
   "version": "0.0.0",
   "private": true,
-  "description": "Панель оператора Backpeer: просмотр пользователей, балансов, сети и отчётов о сбоях.",
+  "description": "Панель оператора Backpeer: просмотр пользователей, балансов, сети, отчётов о сбоях и ответы поддержки.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {

@@ -12,6 +12,7 @@ import { Nodes } from './pages/Nodes';
 import { NotFound } from './pages/NotFound';
 import { ReportDetail, Reports } from './pages/Reports';
 import { SegmentDetailPage } from './pages/SegmentDetail';
+import { Support } from './pages/Support';
 import { Segments } from './pages/Segments';
 import { System } from './pages/System';
 import { UserDetail } from './pages/UserDetail';
@@ -78,6 +79,12 @@ function route(path: string) {
     return <SegmentDetailPage accountId={parts[1]} segmentId={parts[2]} />;
   if (parts[0] === 'network') return <NetworkPage />;
   if (parts[0] === 'economy') return <EconomyPage />;
+  if (parts[0] === 'support') {
+    if (!parts[1]) return <Support dialogId={null} />;
+    const id = Number(parts[1]);
+    if (!Number.isInteger(id) || id <= 0) return <NotFound />;
+    return <Support dialogId={id} />;
+  }
   if (parts[0] === 'reports' && parts.length === 1) return <Reports />;
   if (parts[0] === 'reports' && parts[1]) return <ReportDetail id={parts[1]} />;
   if (parts[0] === 'journal') return <Journal />;

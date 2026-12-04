@@ -14,6 +14,7 @@ workspace:
   - packages/agent
   - packages/coordinator
   - packages/admin
+  - packages/support
   - packages/relay
   - packages/test_vectors
   - apps/app

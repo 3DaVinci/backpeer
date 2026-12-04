@@ -9,6 +9,7 @@ import 'package:admin/src/config.dart';
 import 'package:admin/src/postgres_read_model.dart';
 import 'package:admin/src/read_model.dart';
 import 'package:admin/src/reports.dart';
+import 'package:admin/src/support_client.dart';
 import 'package:coordinator/coordinator.dart'
     show
         AdminAccessException,
@@ -41,6 +42,7 @@ final class AdminServer {
     required this.loginLimiter,
     required this.reportLimiter,
     this._database,
+    this._support,
     this._pruner,
   }) : _http = http,
        _read = readModel,
@@ -65,6 +67,7 @@ final class AdminServer {
   final AdminAuthenticator _auth;
   final SessionStore _sessions;
   final Database? _database;
+  final SupportClient? _support;
   final Handler _static;
   Timer? _pruner;
 
@@ -98,6 +101,7 @@ final class AdminServer {
     }
     var db = database;
     var ownsDb = false;
+    SupportClient? support;
     try {
       var model = readModel;
       if (model == null) {
@@ -125,6 +129,10 @@ final class AdminServer {
             maxMemoryBytes: config.reportMaxMemoryBytes,
             clock: clock,
           );
+      support = switch (config.supportUrl) {
+        final url? => _supportClient(config, url),
+        null => null,
+      };
       final passwordHasher = hasher ?? await PasswordHasher.load();
       final sessions = SessionStore(
         lifetime: config.sessionLifetime,
@@ -159,6 +167,7 @@ final class AdminServer {
           clock: clock,
         ),
         database: ownsDb ? db : null,
+        support: support,
         pruner: Timer.periodic(const Duration(hours: 24), (_) {
           unawaited(reportStore.prune().catchError((Object _) {}));
         }),
@@ -173,8 +182,27 @@ final class AdminServer {
       );
       return server;
     } on Object {
+      support?.close(force: true);
       if (ownsDb) await db?.close();
       rethrow;
+    }
+  }
+
+  static SupportClient _supportClient(AdminConfig config, String url) {
+    final tokenPath = config.supportTokenFile;
+    if (tokenPath == null) {
+      throw const AdminConfigException(
+        'support.url задан, а support.token_file — нет',
+      );
+    }
+    try {
+      return SupportClient(
+        baseUri: Uri.parse(url),
+        token: readSupportTokenFile(tokenPath),
+        timeout: config.supportTimeout,
+      );
+    } on SupportTokenException catch (e) {
+      throw AdminConfigException(e.message);
     }
   }
 
@@ -184,6 +212,7 @@ final class AdminServer {
     _pruner = null;
     await _http.close(force: true);
     await logWriter.detach();
+    _support?.close(force: true);
     await _database?.close();
   }
 
@@ -199,6 +228,16 @@ final class AdminServer {
     } on AdminAccessException catch (e) {
       _log.severe(LogEvent('admin_access', {'message': e.message}));
       return _secure(_json(503, {'error': 'нет прав только для чтения'}));
+    } on SupportClientException catch (e) {
+      _log.warning(
+        LogEvent('support_error', {'status': e.status, 'message': e.message}),
+      );
+      if (e.status == 401) {
+        return _secure(
+          _json(502, {'error': 'служба поддержки отклонила токен панели'}),
+        );
+      }
+      return _secure(_json(e.status, {'error': e.message}));
     } on Object catch (e, stack) {
       _log.severe(
         LogEvent('request_failed', {'path': '/${request.url.path}'}),
@@ -225,6 +264,9 @@ final class AdminServer {
       return await _logout(request);
     }
     if (path == '/api/session') return await _sessionRoute(request);
+    if (path == '/api/support' || path.startsWith('/api/support/')) {
+      return await _supportRoute(request, path);
+    }
     if (path == '/api' || path.startsWith('/api/')) {
       return await _api(request, path);
     }
@@ -510,6 +552,7 @@ final class AdminServer {
         'cookieSecure': config.cookieSecure,
         'trustForwardedFor': config.trustForwardedFor,
         'readOnlyRole': config.readOnlyRole,
+        'support': {'enabled': config.supportEnabled, 'url': config.supportUrl},
         'economy': {
           'dataCreditsPerTbMonth': config.economy.dataCreditsPerTbMonth,
           'storeCreditsPerTbMonth': config.economy.storeCreditsPerTbMonth,
@@ -576,6 +619,104 @@ final class AdminServer {
         ('error', 'error'),
         ('stack', 'stack'),
       ]);
+    }
+    throw const ApiError(404, 'неизвестный метод');
+  }
+
+  // --- поддержка -------------------------------------------------------------
+
+  /// Пересылает запросы оператора службе поддержки. Панель остаётся
+  /// единственным входом для оператора: токен службы в браузер не попадает.
+  Future<Response> _supportRoute(Request request, String path) async {
+    final session = _sessions.lookup(_sessionToken(request));
+    if (session == null) throw const ApiError(401, 'нужен вход');
+    final support = _support;
+    if (support == null) {
+      throw const ApiError(
+        503,
+        'поддержка не настроена: задайте support.url и support.token_file',
+      );
+    }
+    final rest = path.substring('/api/support'.length);
+    if (rest == '/summary') {
+      if (request.method != 'GET') return _methodNotAllowed('GET');
+      return _json(200, await support.summary());
+    }
+    if (rest == '/dialogs') {
+      if (request.method != 'GET') return _methodNotAllowed('GET');
+      return _json(
+        200,
+        await support.dialogs(
+          status: _enumParam(request, 'status', {'open', 'closed', 'all'}),
+          query: _textParam(request, 'query', 200),
+          limit: _intParam(request, 'limit', 1, 200, 50),
+          offset: _intParam(request, 'offset', 0, 1000000, 0),
+        ),
+      );
+    }
+    if (rest.startsWith('/dialogs/')) {
+      final parts = rest.substring('/dialogs/'.length).split('/');
+      final id = int.tryParse(parts.first);
+      if (id == null ||
+          id <= 0 ||
+          id > 0x7fffffffffffffff ||
+          parts.first.length > 18) {
+        throw const ApiError(400, 'неверный номер обращения');
+      }
+      if (parts.length == 1) {
+        if (request.method != 'GET') return _methodNotAllowed('GET');
+        return _json(
+          200,
+          await support.dialog(
+            id,
+            limit: _intParam(request, 'limit', 1, 1000, 1000),
+          ),
+        );
+      }
+      if (parts.length != 2) throw const ApiError(404, 'неизвестный метод');
+      final action = parts[1];
+      if (request.method != 'POST') return _methodNotAllowed('POST');
+      _checkCsrfHeader(request);
+      _checkOrigin(request);
+      switch (action) {
+        case 'read':
+          return _json(200, await support.markRead(id));
+        case 'reply':
+          final body = await _readJson(request, 8 * 1024);
+          final text = body['text'];
+          if (text is! String || text.trim().isEmpty) {
+            throw const ApiError(400, 'нужен текст ответа');
+          }
+          if (text.length > 4000) {
+            throw const ApiError(400, 'ответ длиннее 4000 символов');
+          }
+          final result = await support.reply(id, text, operator: session.user);
+          _log.info(
+            LogEvent('support_reply', {'dialog': id, 'operator': session.user}),
+          );
+          return _json(200, result);
+        case 'status':
+          final body = await _readJson(request, 8 * 1024);
+          final status = body['status'];
+          if (status is! String || (status != 'open' && status != 'closed')) {
+            throw const ApiError(400, 'status: open или closed');
+          }
+          final result = await support.setStatus(
+            id,
+            status: status,
+            operator: session.user,
+          );
+          _log.info(
+            LogEvent('support_status', {
+              'dialog': id,
+              'status': status,
+              'operator': session.user,
+            }),
+          );
+          return _json(200, result);
+        default:
+          throw const ApiError(404, 'неизвестный метод');
+      }
     }
     throw const ApiError(404, 'неизвестный метод');
   }

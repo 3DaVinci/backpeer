@@ -212,10 +212,11 @@ void main() {
     Map<String, String> headers = const {},
     String? body,
     String? cookie,
+    int? port,
   }) async {
     final request = await client.openUrl(
       method,
-      Uri.parse('http://127.0.0.1:${server.port}$path'),
+      Uri.parse('http://127.0.0.1:${port ?? server.port}$path'),
     );
     headers.forEach(request.headers.set);
     if (cookie != null) request.headers.set('cookie', cookie);
@@ -230,10 +231,11 @@ void main() {
     return (status: response.statusCode, headers: map, body: text);
   }
 
-  Future<String> login() async {
+  Future<String> login({int? port}) async {
     final response = await send(
       'POST',
       '/api/login',
+      port: port,
       headers: {'x-requested-with': 'BackpeerAdmin'},
       body: jsonEncode({
         'user': 'operator',
@@ -346,5 +348,159 @@ void main() {
     final after = await send('GET', '/api/overview', cookie: cookie);
     expect(after.status, 401);
     expect(out.headers['set-cookie'], contains('Max-Age=0'));
+  });
+
+  test('поддержка: прокси с токеном и именем оператора', () async {
+    final fake = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final seen =
+        <
+          ({
+            String method,
+            String path,
+            String? authorization,
+            String? operator,
+            String body,
+          })
+        >[];
+    final subscription = fake.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      seen.add((
+        method: request.method,
+        path: request.uri.toString(),
+        authorization: request.headers.value('authorization'),
+        operator: request.headers.value('x-operator'),
+        body: body,
+      ));
+      final response = request.response..headers.contentType = ContentType.json;
+      final path = request.uri.path;
+      if (path == '/api/v1/summary') {
+        response.write(
+          jsonEncode({
+            'openDialogs': 1,
+            'unreadMessages': 2,
+            'bot': {'username': 'backpeer_support'},
+          }),
+        );
+      } else if (path == '/api/v1/dialogs') {
+        response.write(jsonEncode({'items': <Object?>[], 'total': 0}));
+      } else if (path.endsWith('/reply')) {
+        response
+          ..statusCode = 201
+          ..write(
+            jsonEncode({
+              'message': {'id': 7, 'direction': 'out'},
+            }),
+          );
+      } else if (path.endsWith('/status')) {
+        response.write(
+          jsonEncode({
+            'dialog': {'id': 3, 'status': 'closed'},
+          }),
+        );
+      } else if (path.endsWith('/read')) {
+        response.write(jsonEncode({'unread': 0}));
+      } else {
+        response
+          ..statusCode = 404
+          ..write(jsonEncode({'error': 'нет'}));
+      }
+      await response.close();
+    });
+    final tokenDir = Directory.systemTemp.createTempSync('fs-admin-token-');
+    final tokenFile = File('${tokenDir.path}/support.token')
+      ..writeAsStringSync('test-support-token-abcdefghijklmnop');
+    final store = await CrashReportStore.open(
+      path: reports.path,
+      retentionDays: 30,
+      maxEntries: 100,
+    );
+    final supportServer = await AdminServer.start(
+      AdminConfig(
+        port: 0,
+        cookieSecure: false,
+        readOnlyRole: '',
+        staticDir: root.path,
+        reportsDir: reports.path,
+        users: {'operator': hash},
+        supportUrl: 'http://127.0.0.1:${fake.port}',
+        supportTokenFile: tokenFile.path,
+        supportTimeout: const Duration(seconds: 5),
+      ),
+      readModel: _ReadModel(),
+      reports: store,
+      hasher: hasher,
+    );
+    try {
+      final unauthorized = await send(
+        'GET',
+        '/api/support/summary',
+        port: supportServer.port,
+      );
+      expect(unauthorized.status, 401);
+      final cookie = await login(port: supportServer.port);
+      final summary = await send(
+        'GET',
+        '/api/support/summary',
+        cookie: cookie,
+        port: supportServer.port,
+      );
+      expect(summary.status, 200);
+      expect(summary.body, contains('backpeer_support'));
+      expect(
+        seen.last.authorization,
+        'Bearer test-support-token-abcdefghijklmnop',
+      );
+      expect(seen.last.path, '/api/v1/summary');
+
+      final noCsrf = await send(
+        'POST',
+        '/api/support/dialogs/3/reply',
+        cookie: cookie,
+        body: jsonEncode({'text': 'Здравствуйте'}),
+        port: supportServer.port,
+      );
+      expect(noCsrf.status, 403);
+
+      final reply = await send(
+        'POST',
+        '/api/support/dialogs/3/reply',
+        cookie: cookie,
+        headers: {'x-requested-with': 'BackpeerAdmin'},
+        body: jsonEncode({'text': 'Здравствуйте'}),
+        port: supportServer.port,
+      );
+      expect(reply.status, 200);
+      expect(seen.last.path, '/api/v1/dialogs/3/reply');
+      expect(seen.last.operator, 'operator');
+      expect(seen.last.body, contains('Здравствуйте'));
+
+      final read = await send(
+        'POST',
+        '/api/support/dialogs/3/read',
+        cookie: cookie,
+        headers: {'x-requested-with': 'BackpeerAdmin'},
+        port: supportServer.port,
+      );
+      expect(read.status, 200);
+      final badId = await send(
+        'GET',
+        '/api/support/dialogs/nope',
+        cookie: cookie,
+        port: supportServer.port,
+      );
+      expect(badId.status, 400);
+    } finally {
+      await supportServer.close();
+      await subscription.cancel();
+      await fake.close(force: true);
+      tokenDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('поддержка выключена — 503 с понятной ошибкой', () async {
+    final cookie = await login();
+    final response = await send('GET', '/api/support/summary', cookie: cookie);
+    expect(response.status, 503);
+    expect(response.body, contains('support.url'));
   });
 }

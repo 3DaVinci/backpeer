@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Session } from './types';
+import type {
+  Session,
+  SupportDialogDetail,
+  SupportDialogPage,
+  SupportMessage,
+  SupportSummary,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -167,4 +173,94 @@ export function useFetch<T>(path: string | null): FetchState<T> {
 
 export function download(path: string): void {
   window.location.assign(path);
+}
+
+export async function supportDialogs(
+  status: string,
+  query: string,
+  page: number,
+  limit = 50,
+): Promise<SupportDialogPage> {
+  const params = new URLSearchParams({
+    status,
+    query,
+    limit: String(limit),
+    offset: String((page - 1) * limit),
+  });
+  return request<SupportDialogPage>(`/api/support/dialogs?${params}`);
+}
+
+export async function supportDialog(
+  id: number,
+): Promise<SupportDialogDetail> {
+  return request<SupportDialogDetail>(`/api/support/dialogs/${id}`);
+}
+
+export async function supportMarkRead(id: number): Promise<{ unread: number }> {
+  return request<{ unread: number }>(`/api/support/dialogs/${id}/read`, {
+    method: 'POST',
+  });
+}
+
+export async function supportReply(
+  id: number,
+  text: string,
+): Promise<{ message: SupportMessage }> {
+  return request<{ message: SupportMessage }>(
+    `/api/support/dialogs/${id}/reply`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export async function supportSetStatus(
+  id: number,
+  status: 'open' | 'closed',
+): Promise<{ dialog: SupportDialogDetail }> {
+  return request<{ dialog: SupportDialogDetail }>(
+    `/api/support/dialogs/${id}/status`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    },
+  );
+}
+
+/** Число непрочитанных сообщений для значка в меню. */
+export function useSupportUnread(intervalMs = 30_000): number {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let timer: number | null = null;
+    const load = async () => {
+      try {
+        const response = await fetch('/api/support/summary', {
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'BackpeerAdmin' },
+        });
+        if (response.status === 401) {
+          unauthorizedHandler?.();
+          if (alive) setUnread(0);
+          return;
+        }
+        if (!response.ok) {
+          if (alive) setUnread(0);
+          return;
+        }
+        const summary = (await response.json()) as SupportSummary;
+        if (alive) setUnread(summary.unreadMessages ?? 0);
+      } catch {
+        if (alive) setUnread(0);
+      }
+    };
+    void load();
+    timer = window.setInterval(load, intervalMs);
+    return () => {
+      alive = false;
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [intervalMs]);
+  return unread;
 }

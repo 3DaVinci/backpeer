@@ -163,6 +163,13 @@ function Body({ data }: { data: SystemInfo }) {
             </KeyValue>
             <KeyValue label="Окно online">{config.onlineWindowMinutes} мин</KeyValue>
             <KeyValue label="Испытательный срок">{config.probationHours} ч</KeyValue>
+            <KeyValue label="Поддержка">
+              {config.support?.enabled ? (
+                <code>{config.support.url}</code>
+              ) : (
+                'не настроена'
+              )}
+            </KeyValue>
           </dl>
         </Card>
 

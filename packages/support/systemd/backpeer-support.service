@@ -1,0 +1,43 @@
+# Системная служба Telegram-бота поддержки Backpeer (docs/ops/support.md).
+#
+#   install -m 0644 backpeer-support.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now backpeer-support
+#
+# Настройки — /etc/backpeer-support/support.yaml и токены рядом; база —
+# StateDirectory ниже. Снаружи API не открывается: панель ходит по
+# приватной сети или localhost.
+
+[Unit]
+Description=Backpeer support — Telegram bot for customer reports
+Documentation=https://backpeer.app/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Отдельный системный пользователь: токены читаются файлами, а не через
+# DynamicUser, поэтому uid должен быть постоянным (docs/ops/support.md).
+User=backpeer-support
+Group=backpeer-support
+StateDirectory=backpeer-support
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/backpeer-support/support.env
+ReadWritePaths=/var/lib/backpeer-support
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=5s
+
+ExecStart=/opt/backpeer-support/bin/support serve --config /etc/backpeer-support/support.yaml
+
+[Install]
+WantedBy=multi-user.target

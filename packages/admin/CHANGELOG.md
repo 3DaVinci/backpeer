@@ -1,3 +1,7 @@
+## 0.0.11-dev.0
+
+ - **FEAT**(support,admin): Telegram-бот поддержки и ответы из панели.
+
 ## 0.0.10
 
  - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.

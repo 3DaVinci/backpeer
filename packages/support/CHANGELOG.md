@@ -1,3 +1,7 @@
+## 0.0.11-dev.0
+
+ - **FEAT**(support,admin): Telegram-бот поддержки и ответы из панели.
+
 ## 0.0.10
 
  - **FEAT**(support): Telegram-бот поддержки: обращения клиентов в SQLite,

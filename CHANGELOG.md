@@ -3,6 +3,48 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-04
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`admin` - `v0.0.11-dev.0`](#admin---v0011-dev0)
+ - [`support` - `v0.0.11-dev.0`](#support---v0011-dev0)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `agent` - `v0.0.11-dev.0`
+ - `app` - `v0.0.11-dev.0`
+ - `bench` - `v0.0.11-dev.0`
+ - `cli` - `v0.0.11-dev.0`
+ - `coordinator` - `v0.0.11-dev.0`
+ - `core` - `v0.0.11-dev.0`
+ - `daemon_kit` - `v0.0.11-dev.0`
+ - `node` - `v0.0.11-dev.0`
+ - `protocol` - `v0.0.11-dev.0`
+ - `relay` - `v0.0.11-dev.0`
+ - `test_vectors` - `v0.0.11-dev.0`
+
+---
+
+#### `admin` - `v0.0.11-dev.0`
+
+ - **FEAT**(support,admin): Telegram-бот поддержки и ответы из панели.
+
+#### `support` - `v0.0.11-dev.0`
+
+ - **FEAT**(support,admin): Telegram-бот поддержки и ответы из панели.
+
+
 ## 2026-12-03
 
 ### Changes

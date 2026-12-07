@@ -26,22 +26,63 @@ void main() {
     Map<String, Object?>? settings,
     int available = 400 * _gb,
     Map<String, Object?>? enableResult,
-  }) => FakeProcess(
-    status: agentStatus(),
-    answer: (method, params) async => switch (method) {
-      'keeper.info' => {
-        'enabled': settings != null,
-        'settings': settings,
-        'dataDir': '/home/user/.local/share/backpeer/node',
-        'defaultStorageDir': '/home/user/.local/share/backpeer/node',
-        'minQuotaBytes': 1 << 30,
+    Map<String, Object?>? leaveResult,
+  }) {
+    var enabled = settings != null;
+    var leaving = false;
+    var leave = <String, Object?>{};
+    return FakeProcess(
+      status: agentStatus(),
+      answer: (method, params) async {
+        switch (method) {
+          case 'keeper.info':
+            return {
+              'enabled': enabled,
+              'settings': enabled ? settings : null,
+              'leaving': leaving,
+              'leave': leaving ? leave : null,
+              'dataDir': '/home/user/.local/share/backpeer/node',
+              'defaultStorageDir': '/home/user/.local/share/backpeer/node',
+              'minQuotaBytes': 1 << 30,
+            };
+          case 'keeper.disk':
+            return {'path': params['path'], 'availableBytes': available};
+          case 'keeper.enable':
+            enabled = true;
+            return enableResult ?? {'started': true, 'nodeId': 'ab' * 32};
+          case 'keeper.disable':
+            enabled = false;
+            return {'enabled': false, 'stopped': true};
+          case 'keeper.leave':
+            if (leaveResult?['done'] == true && params['cancel'] != true) {
+              enabled = false;
+              leaving = false;
+              leave = leaveResult!;
+              return leaveResult;
+            }
+            if (params['cancel'] == true) {
+              enabled = true;
+              leaving = false;
+              leave = const {};
+              return {'enabled': true, 'leaving': false};
+            }
+            leaving = true;
+            leave =
+                leaveResult ??
+                {
+                  'leaving': true,
+                  'enabled': true,
+                  'remainingFragments': 42,
+                  'remainingBytes': 5 << 30,
+                  'done': false,
+                };
+            return leave;
+          default:
+            return const {};
+        }
       },
-      'keeper.disk' => {'path': params['path'], 'availableBytes': available},
-      'keeper.enable' => enableResult ?? {'started': true, 'nodeId': 'ab' * 32},
-      'keeper.disable' => {'enabled': false, 'stopped': true},
-      _ => const {},
-    },
-  );
+    );
+  }
 
   Future<void> openKeeper(
     WidgetTester tester,
@@ -277,11 +318,34 @@ void main() {
     expect(find.text('Настройки хранителя'), findsOneWidget);
     await tester.tap(find.text('Отмена'));
     await tester.pumpAndSettle();
-    // Выход с переносом фрагментов — позже (4.4.1): кнопка недоступна.
-    final leave = tester.widget<OutlinedButton>(
-      find.widgetWithText(OutlinedButton, 'Выйти из роли'),
+    // Выход из роли: подтверждение, ход переноса в фоне и отмена.
+    await tester.tap(find.byKey(const ValueKey('keeper-leave')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выход из роли'), findsOneWidget);
+    expect(
+      find.textContaining('Сервер перенесёт его фрагменты'),
+      findsOneWidget,
     );
-    expect(leave.onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('keeper-leave-confirm')));
+    await tester.pumpAndSettle();
+    expect(a.last('keeper.leave'), isEmpty);
+    expect(
+      find.text('Осталось перенести фрагментов: 42 (5,0 ГиБ).'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Перенос идёт в фоне'), findsOneWidget);
+    // Пока идёт перенос, роль не меняют и не выключают.
+    expect(find.byKey(const ValueKey('keeper-change')), findsNothing);
+    expect(find.byKey(const ValueKey('keeper-stop')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('keeper-leave-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Уже перенесённые фрагменты'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('keeper-leave-cancel-confirm')));
+    await tester.pumpAndSettle();
+    expect(a.last('keeper.leave'), {'cancel': true});
+    expect(find.textContaining('Осталось перенести фрагментов'), findsNothing);
+    expect(find.byKey(const ValueKey('keeper-change')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('keeper-stop')));
     await tester.pumpAndSettle();
@@ -289,6 +353,40 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('keeper-stop-confirm')));
     await tester.pumpAndSettle();
     expect(a.calls.any((c) => c.$1 == 'keeper.disable'), isTrue);
+  });
+
+  testWidgets('выход из роли закончен: роль выключена и показан итог', (
+    tester,
+  ) async {
+    final a = agent(
+      settings: {
+        'enabled': true,
+        'storageDir': '/mnt/disk2/fs',
+        'quotaBytes': 150 * _gb,
+      },
+      leaveResult: {
+        'leaving': true,
+        'enabled': true,
+        'remainingFragments': 0,
+        'remainingBytes': 0,
+        'done': true,
+      },
+    );
+    final node = FakeProcess(status: nodeStatus());
+    await openKeeper(tester, a, node);
+    // Демон удалил фрагменты и остановился после `done`.
+    node.update(state: LinkState.unavailable);
+    await tester.tap(find.byKey(const ValueKey('keeper-leave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('keeper-leave-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Вы вышли из роли хранителя: фрагменты перенесены, место освобождено.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('keeper-enable')), findsOneWidget);
   });
 
   testWidgets('роль включена, служба не запущена — запустить', (tester) async {

@@ -1935,6 +1935,7 @@ final class BackupAgent {
       await s.cancel();
     }
     await _control.close();
+    _keeper.dispose();
     _account.dispose();
     _memoryKeys?.dispose();
     _log.info(const LogEvent('stopped'));

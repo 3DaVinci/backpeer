@@ -1803,8 +1803,39 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keeperLeave => 'Выйти из роли';
 
   @override
-  String get keeperLeaveSoon =>
-      'Выход с переносом фрагментов к другим хранителям и освобождением места появится в следующих версиях. Пока хранителя можно выключить.';
+  String get keeperLeaveTitle => 'Выход из роли';
+
+  @override
+  String get keeperLeaveConfirm =>
+      'Хранитель перестанет получать новые фрагменты. Сервер перенесёт его фрагменты на другие узлы, после чего место на диске освободится, а хранитель удалит свои данные. Перенос идёт в фоне и может занять часы: компьютер должен оставаться включённым и в сети. Приложение можно закрыть — ход переноса сохранится.';
+
+  @override
+  String get keeperLeaveStarting =>
+      'Выход объявлен. Сервер готовит перенос фрагментов — ход появится через несколько секунд.';
+
+  @override
+  String keeperLeaveRemaining(String fragments, String size) {
+    return 'Осталось перенести фрагментов: $fragments ($size).';
+  }
+
+  @override
+  String get keeperLeaveFinishing =>
+      'Перенос закончен. Хранитель удаляет фрагменты и освобождает место.';
+
+  @override
+  String get keeperLeaveBackground =>
+      'Перенос идёт в фоне: приложение можно закрыть, но компьютер должен оставаться включённым и в сети. Роль отключится сама, когда перенос закончится.';
+
+  @override
+  String get keeperLeaveCancel => 'Отменить выход';
+
+  @override
+  String get keeperLeaveCancelConfirm =>
+      'Выход отменится, и узел снова начнёт получать фрагменты. Уже перенесённые фрагменты останутся на новых узлах. Отменить выход?';
+
+  @override
+  String get keeperLeaveDone =>
+      'Вы вышли из роли хранителя: фрагменты перенесены, место освобождено.';
 
   @override
   String get trayBackupNow => 'Сделать бэкап сейчас';

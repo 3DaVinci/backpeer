@@ -1783,8 +1783,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keeperLeave => 'Leave the keeper role';
 
   @override
-  String get keeperLeaveSoon =>
-      'Leaving with fragments moved to other keepers and the space freed is coming in a later version. For now you can turn the keeper off.';
+  String get keeperLeaveTitle => 'Leaving the keeper role';
+
+  @override
+  String get keeperLeaveConfirm =>
+      'The keeper will stop receiving new fragments. The server moves its fragments to other keepers; then the disk space is freed and the keeper deletes its data. The move runs in the background and can take hours: keep the computer on and online. You can close the app — the progress is kept.';
+
+  @override
+  String get keeperLeaveStarting =>
+      'Leaving is announced. The server is preparing the fragment move — progress will appear in a few seconds.';
+
+  @override
+  String keeperLeaveRemaining(String fragments, String size) {
+    return 'Fragments left to move: $fragments ($size).';
+  }
+
+  @override
+  String get keeperLeaveFinishing =>
+      'The move is done. The keeper is deleting fragments and freeing the space.';
+
+  @override
+  String get keeperLeaveBackground =>
+      'The move runs in the background: you can close the app, but keep the computer on and online. The role turns off by itself when the move finishes.';
+
+  @override
+  String get keeperLeaveCancel => 'Cancel leaving';
+
+  @override
+  String get keeperLeaveCancelConfirm =>
+      'Leaving will be cancelled and the node will receive fragments again. Fragments already moved stay on the new keepers. Cancel leaving?';
+
+  @override
+  String get keeperLeaveDone =>
+      'You have left the keeper role: fragments have been moved and the space is freed.';
 
   @override
   String get trayBackupNow => 'Back up now';

@@ -32,6 +32,10 @@ class _KeeperScreenState extends State<KeeperScreen> {
   String? _error;
   var _busy = false;
   var _loadingInfo = false;
+
+  /// Был ли уже показан ход переноса при выходе из роли: после него
+  /// приложение показывает, что роль выключена.
+  var _wasLeaving = false;
   Timer? _poll;
 
   @override
@@ -49,7 +53,7 @@ class _KeeperScreenState extends State<KeeperScreen> {
       // Трафик — метод `stats`; у `node` событий нет, поэтому опрос.
       _poll = Timer.periodic(
         const Duration(seconds: 5),
-        (_) => unawaited(_loadStats()),
+        (_) => unawaited(_pollTick()),
       );
       unawaited(_loadStats());
     }
@@ -72,15 +76,37 @@ class _KeeperScreenState extends State<KeeperScreen> {
   }
 
   Future<void> _loadInfo() async {
+    if (_loadingInfo) return;
     _loadingInfo = true;
     try {
       final info = await _agent!.call('keeper.info');
-      if (mounted) setState(() => _info = info);
+      if (!mounted) return;
+      final wasLeaving = _wasLeaving;
+      setState(() {
+        _info = info;
+        _wasLeaving = info['leaving'] == true;
+      });
+      if (wasLeaving && info['enabled'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).keeperLeaveDone)),
+        );
+      }
     } on ControlException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
       _loadingInfo = false;
     }
+  }
+
+  /// Раз в пять секунд: ход переноса при выходе из роли (агент ведёт его
+  /// сам) и статистика демона.
+  Future<void> _pollTick() async {
+    if (_info == null) {
+      _onAgent();
+    } else if (_info?['leaving'] == true) {
+      await _loadInfo();
+    }
+    await _loadStats();
   }
 
   Future<void> _loadStats() async {
@@ -143,6 +169,88 @@ class _KeeperScreenState extends State<KeeperScreen> {
     await _loadInfo();
   }
 
+  /// Выход из роли (задача 4.4.1): координатор переносит фрагменты на
+  /// другие узлы, после чего агент убирает службу и освобождает место.
+  /// Перенос идёт в фоне, экран показывает ход.
+  Future<void> _leave() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.keeperLeaveTitle),
+        content: Text(l10n.keeperLeaveConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('keeper-leave-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.keeperLeave),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    Map<String, Object?>? result;
+    try {
+      await runAction(context, () async {
+        return result = await _agent!.call(
+          'keeper.leave',
+          const {},
+          const Duration(minutes: 2),
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _loadInfo();
+    }
+    if (result?['done'] == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).keeperLeaveDone)),
+      );
+    }
+  }
+
+  /// Отменить выход: уже перенесённые фрагменты остаются на новых узлах,
+  /// узел снова получает новые.
+  Future<void> _cancelLeave() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.keeperLeaveCancel),
+        content: Text(l10n.keeperLeaveCancelConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('keeper-leave-cancel-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.keeperLeaveCancel),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await runAction(
+        context,
+        () => _agent!.call('keeper.leave', const {
+          'cancel': true,
+        }, const Duration(minutes: 1)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _loadInfo();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -152,17 +260,40 @@ class _KeeperScreenState extends State<KeeperScreen> {
         final node = _node!;
         final info = _info;
         final enabled = info?['enabled'] == true;
+        final leaving = info?['leaving'] == true;
+        final leave = info?['leave'] as Map<String, Object?>?;
         final settings = info?['settings'] as Map<String, Object?>?;
         final running =
             node.state == LinkState.connected && node.status != null;
         final agentReady = _agent!.state == LinkState.connected && !_busy;
+        final lingerCommand = switch (info?['linger']) {
+          {'enabled': false, 'command': final String command}
+              when enabled && !leaving =>
+            command,
+          _ => null,
+        };
         return ScreenBody(
           title: l10n.navKeeper,
           children: [
             Text(l10n.keeperExplain),
             if (_busy) const LinearProgressIndicator(),
             if (_error case final error?) Text(l10n.failed(error)),
-            if (!enabled && !running)
+            if (leaving) ...[
+              _LeaveProgress(
+                leave: leave,
+                canCancel: agentReady,
+                onCancel: _cancelLeave,
+              ),
+              if (running) ...[
+                _KeeperStats(
+                  status: node.status!,
+                  stats: _stats,
+                  settings: settings,
+                  onEdit: null,
+                ),
+                _Standing(status: node.status!),
+              ],
+            ] else if (!enabled && !running)
               Section(
                 title: l10n.keeperEnableTitle,
                 children: [
@@ -200,15 +331,13 @@ class _KeeperScreenState extends State<KeeperScreen> {
               ),
               _Standing(status: node.status!),
             ],
-            if (info?['linger']
-                case {'enabled': false, 'command': final String command}
-                when enabled)
+            if (lingerCommand case final command?)
               _LingerCard(command: command),
             Section(
               title: l10n.keeperBarter,
               children: [Text(l10n.keeperBarterSoon)],
             ),
-            if (enabled || running)
+            if (!leaving && (enabled || running))
               Section(
                 title: l10n.keeperRole,
                 children: [
@@ -229,28 +358,69 @@ class _KeeperScreenState extends State<KeeperScreen> {
                           icon: const Icon(Icons.power_settings_new),
                           label: Text(l10n.keeperStop),
                         ),
-                      Tooltip(
-                        message: l10n.keeperLeaveSoon,
-                        child: OutlinedButton.icon(
-                          onPressed: null,
-                          icon: const Icon(Icons.logout),
-                          label: Text(l10n.keeperLeave),
-                        ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('keeper-leave'),
+                        onPressed: agentReady ? _leave : null,
+                        icon: const Icon(Icons.logout),
+                        label: Text(l10n.keeperLeave),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.keeperLeaveSoon,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
                   ),
                 ],
               ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Выход из роли идёт (задача 4.4.1): сколько осталось перенести, что
+/// перенос продолжится без приложения и как его отменить.
+class _LeaveProgress extends StatelessWidget {
+  const new({
+    required this.leave,
+    required this.canCancel,
+    required this.onCancel,
+  });
+
+  /// `leave` из `keeper.info`: `remainingFragments`, `remainingBytes`,
+  /// `done`; `null` — демон ещё не ответил.
+  final Map<String, Object?>? leave;
+  final bool canCancel;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final done = leave?['done'] == true;
+    final remaining = leave?['remainingFragments'];
+    final bytes = leave?['remainingBytes'];
+    return Section(
+      title: l10n.keeperLeaveTitle,
+      children: [
+        if (done)
+          Text(l10n.keeperLeaveFinishing)
+        else if (remaining is int)
+          Text(
+            l10n.keeperLeaveRemaining(
+              formatCount(l10n, remaining),
+              bytes is int ? formatSize(l10n, bytes) : l10n.unknown,
+            ),
+          )
+        else
+          Text(l10n.keeperLeaveStarting),
+        const SizedBox(height: 8),
+        Text(l10n.keeperLeaveBackground),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const ValueKey('keeper-leave-cancel'),
+          // Перенос закончен — координатор уже удалил узел, отменять нечего.
+          onPressed: done || !canCancel ? null : onCancel,
+          icon: const Icon(Icons.undo),
+          label: Text(l10n.keeperLeaveCancel),
+        ),
+      ],
     );
   }
 }

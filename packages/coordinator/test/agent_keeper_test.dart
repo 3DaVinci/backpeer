@@ -6,7 +6,7 @@ import 'package:cli/cli.dart';
 import 'package:core/core.dart';
 import 'package:daemon_kit/daemon_kit.dart'
     show ControlClient, ControlEndpoint, ControlException;
-import 'package:node/node.dart' show NodeConfig, NodeDaemon;
+import 'package:node/node.dart' show FragmentStorage, NodeConfig, NodeDaemon;
 import 'package:test/test.dart';
 
 import 'support/live.dart';
@@ -191,5 +191,33 @@ void main() {
     expect((await client.call('keeper.info'))['enabled'], isFalse);
     // Фрагменты и ключи узла остаются.
     expect(File('${dir.path}/node/node.key').existsSync(), isTrue);
+
+    // Выход из роли (4.4.1): узел без фрагментов уходит сразу. Агент
+    // убирает службу и папку узла — повторно вышедший узел не
+    // запускается, для новой роли нужны новые ключи и сертификат.
+    final reenabled = await client.call('keeper.enable', {
+      'storageDir': storageDir,
+      'quotaBytes': 2 << 30,
+      'coordinatorKeys': [bytesToHex(signer.publicKey)],
+    }, long);
+    expect(reenabled['started'], isTrue);
+    await until(
+      () async => launcher.daemon!.link!.registered,
+      'узел снова на связи',
+    );
+    final left = await client.call('keeper.leave', const {}, long);
+    expect(left['done'], isTrue);
+    final afterLeave = await client.call('keeper.info');
+    expect(afterLeave['enabled'], isFalse);
+    expect(afterLeave['leaving'], isFalse);
+    expect(File('${dir.path}/node/node.key').existsSync(), isFalse);
+    expect(
+      File('${dir.path}/node/${FragmentStorage.indexFile}').existsSync(),
+      isFalse,
+    );
+    await expectLater(
+      ControlClient.connect(ControlEndpoint.forDataDir('${dir.path}/node')),
+      throwsA(isA<ControlException>()),
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

@@ -8,7 +8,10 @@ import 'package:daemon_kit/daemon_kit.dart';
 import 'package:logging/logging.dart';
 import 'package:node/node.dart'
     show
+        FragmentIndex,
+        FragmentStorage,
         NodeConfigException,
+        NodeDaemon,
         NodeIdentity,
         NodeIdentityException,
         SpeedRule,
@@ -26,6 +29,7 @@ final class KeeperSettings {
     this.schedule = const [],
     this.enabledAt,
     this.lingerByAgent = false,
+    this.leaving = false,
   });
 
   factory fromJson(Map<String, Object?> json) => KeeperSettings(
@@ -43,6 +47,7 @@ final class KeeperSettings {
       _ => null,
     },
     lingerByAgent: json['lingerByAgent'] == true,
+    leaving: json['leaving'] == true,
   );
 
   /// Нет файла — роль не включалась; испорчен — тоже `null`, приложение
@@ -76,17 +81,27 @@ final class KeeperSettings {
   /// включил агент: при выключении роли он же её и выключит.
   final bool lingerByAgent;
 
-  KeeperSettings copyWith({required bool enabled, bool? lingerByAgent}) =>
-      KeeperSettings(
-        enabled: enabled,
-        lingerByAgent: lingerByAgent ?? this.lingerByAgent,
-        storageDir: storageDir,
-        quotaBytes: quotaBytes,
-        uploadBytesPerSecond: uploadBytesPerSecond,
-        downloadBytesPerSecond: downloadBytesPerSecond,
-        schedule: schedule,
-        enabledAt: enabledAt,
-      );
+  /// Объявлен выход из роли (задача 4.4.1): координатор переносит фрагменты
+  /// на другие узлы, после чего узел удаляет их и удаляется сам. Пока
+  /// перенос идёт, роль нельзя менять или просто выключить — только
+  /// отменить выход.
+  final bool leaving;
+
+  KeeperSettings copyWith({
+    required bool enabled,
+    bool? lingerByAgent,
+    bool? leaving,
+  }) => KeeperSettings(
+    enabled: enabled,
+    lingerByAgent: lingerByAgent ?? this.lingerByAgent,
+    leaving: leaving ?? this.leaving,
+    storageDir: storageDir,
+    quotaBytes: quotaBytes,
+    uploadBytesPerSecond: uploadBytesPerSecond,
+    downloadBytesPerSecond: downloadBytesPerSecond,
+    schedule: schedule,
+    enabledAt: enabledAt,
+  );
 
   Map<String, Object?> toJson() => {
     'enabled': enabled,
@@ -97,6 +112,7 @@ final class KeeperSettings {
     'schedule': schedule,
     'enabledAt': enabledAt?.toUtc().toIso8601String(),
     'lingerByAgent': lingerByAgent,
+    'leaving': leaving,
   };
 
   void save(File file) {
@@ -205,8 +221,9 @@ final class ProcessNodeLauncher implements NodeLauncher {
 
 /// Методы `keeper.*` локального API агента (задачи 5.5.1, 5.5.2): включить
 /// роль хранителя из приложения — ключи узла, сертификат ключом учётной
-/// записи, настройки `node.yaml`, запуск демона; выключить. Ключи
-/// учётной записи есть только у агента, поэтому сертификат выпускает он.
+/// записи, настройки `node.yaml`, запуск демона; выключить; выйти из роли с
+/// переносом фрагментов (4.4.1). Ключи учётной записи есть только у агента,
+/// поэтому сертификат выпускает он.
 final class KeeperApi {
   new({
     required this.home,
@@ -264,6 +281,20 @@ final class KeeperApi {
 
   bool _busy = false;
 
+  /// Перенос при выходе из роли идёт в фоне: приложение можно закрыть, а
+  /// агент следит за ходом и доводит выход до конца (4.4.1).
+  Timer? _monitor;
+
+  /// Последний ответ демона о ходе переноса (`keeper.info` → `leave`).
+  Map<String, Object?>? _leaveProgress;
+  bool _finalizing = false;
+  bool _disposed = false;
+
+  /// Когда в следующий раз пытаться поднять демон для продолжения переноса:
+  /// он мог не запуститься (нет программы, занята папка) — не долбить его
+  /// каждые пять секунд.
+  DateTime? _nextStartAttempt;
+
   /// Папка данных узла по умолчанию — та же, где её ищет приложение.
   static String defaultDataDir([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
@@ -284,10 +315,11 @@ final class KeeperApi {
     }
     try {
       return switch (method) {
-        'keeper.info' => _info(),
+        'keeper.info' => await _info(),
         'keeper.disk' => _disk(params),
         'keeper.enable' => await _exclusive(() => _enable(params)),
         'keeper.disable' => await _exclusive(_disable),
+        'keeper.leave' => await _exclusive(() => _leave(params)),
         _ => throw ControlException(
           'unknown_method',
           'неизвестный метод $method',
@@ -314,11 +346,39 @@ final class KeeperApi {
     }
   }
 
-  Map<String, Object?> _info() {
+  /// Останавливает слежение за выходом из роли (остановка агента). Само
+  /// состояние выхода остаётся в `keeper.json` и в индексе узла: после
+  /// запуска агент продолжит следить с места остановки.
+  void dispose() {
+    _disposed = true;
+    _stopMonitor();
+  }
+
+  Future<Map<String, Object?>> _info() async {
+    // Выход закончился, пока агент не смотрел (приложение закрыли, агент
+    // перезапустили): довести дело до конца — убрать службу, освободить
+    // место, отметить роль выключенной.
+    final before = settings;
+    if (before != null &&
+        before.enabled &&
+        !before.leaving &&
+        !_finalizing &&
+        !await _running() &&
+        await _leftAt()) {
+      try {
+        await _finalizeLeave();
+      } on ControlException catch (e) {
+        _log.warning(
+          LogEvent('keeper_leave_finalize_failed', {'reason': e.message}),
+        );
+      }
+    }
     final s = settings;
     return {
       'enabled': s?.enabled ?? false,
       'settings': s?.toJson(),
+      'leaving': s?.leaving ?? false,
+      'leave': _leaveProgress,
       'dataDir': dataDir,
       'defaultStorageDir': dataDir,
       'hasKeys': File('$dataDir/${NodeIdentity.keyFile}').existsSync(),
@@ -357,6 +417,12 @@ final class KeeperApi {
   }
 
   Future<Map<String, Object?>> _enable(Map<String, Object?> params) async {
+    if (settings?.leaving == true) {
+      throw const ControlException(
+        'busy',
+        'идёт выход из роли: дождитесь конца переноса или отмените выход',
+      );
+    }
     final config = _appConfig();
     final coordinator = config.coordinator;
     if (coordinator == null) {
@@ -389,6 +455,12 @@ final class KeeperApi {
     }
 
     final dir = Directory(dataDir);
+    // Прошлый узел вышел из сети (координатор его удалил), а папку убрать
+    // не успели (агент остановили): новая роль начинается с новыми ключами
+    // и сертификатом — вышедший узел повторно не запускается.
+    if (!await _running() && await _leftAt()) {
+      await _resetNodeData();
+    }
     await NodeIdentity.ensureKeys(dir, crypto);
     final certified = await _certify(dir);
 
@@ -430,10 +502,17 @@ final class KeeperApi {
   }
 
   /// Выключить роль: демон останавливается, фрагменты и ключи узла
-  /// остаются. Выход с переносом фрагментов на другие узлы — задача
-  /// 4.4.1; до неё координатор восстановит их ремонтом (4.3).
+  /// остаются. Выход с переносом фрагментов на другие узлы — `keeper.leave`
+  /// (4.4.1): пока перенос идёт, роль не выключается, иначе узел продолжил
+  /// бы выход при следующем включении.
   Future<Map<String, Object?>> _disable() async {
     final s = settings;
+    if (s?.leaving == true) {
+      throw const ControlException(
+        'busy',
+        'идёт выход из роли: дождитесь конца переноса или отмените выход',
+      );
+    }
     final stopped = await _stopNode();
     await launcher.disable();
     if (s != null && s.lingerByAgent && linger != null) {
@@ -443,6 +522,231 @@ final class KeeperApi {
     s?.copyWith(enabled: false, lingerByAgent: false).save(file);
     _log.info(LogEvent('keeper_disabled', {'stopped': stopped}));
     return {'enabled': false, 'stopped': stopped};
+  }
+
+  /// Выйти из роли (задача 4.4.1): координатор перестаёт размещать на узле
+  /// фрагменты и переносит их на другие, после чего узел удаляет их и
+  /// останавливается. Перенос идёт в фоне и переживает закрытие приложения:
+  /// ход — [leaveProgress], конец — [_finalizeLeave]. `cancel: true`
+  /// отменяет выход; уже перенесённое остаётся на новых узлах.
+  Future<Map<String, Object?>> _leave(Map<String, Object?> params) async {
+    final s = settings;
+    if (s == null || !s.enabled) {
+      throw const ControlException('not_enabled', 'роль хранителя не включена');
+    }
+    final cancel = params['cancel'] == true;
+    if (cancel) {
+      // Слежение не должно объявить выход заново, пока мы его отменяем.
+      _stopMonitor();
+      final Map<String, Object?> progress;
+      try {
+        progress = await _exitNode(cancel: true);
+      } on ControlException catch (e) {
+        if (_nodeGone(e)) {
+          await _stopNode();
+          await _finalizeLeave();
+          return const {'enabled': false, 'leaving': false, 'done': true};
+        }
+        if (settings?.leaving == true) _startMonitor();
+        rethrow;
+      }
+      s.copyWith(enabled: true, leaving: false).save(file);
+      _leaveProgress = progress;
+      _log.info(const LogEvent('keeper_leave_cancelled'));
+      return {'enabled': true, 'leaving': false, ...progress};
+    }
+    if (!await _running() && await _leftAt()) {
+      // Выход уже закончился, пока агент не смотрел.
+      await _finalizeLeave();
+      return const {'enabled': false, 'leaving': false, 'done': true};
+    }
+    // Отметку выхода сохраняем до запроса к координатору: если агент
+    // перезапустят посреди переноса, он продолжит следить, а не станет
+    // запускать узел как обычную роль.
+    if (settings?.leaving != true) {
+      s.copyWith(enabled: true, leaving: true).save(file);
+    }
+    _startMonitor();
+    // Демон поднимает этот вызов; слежение не должно запускать второй.
+    _nextStartAttempt = DateTime.now().add(const Duration(seconds: 30));
+    if (!await _running()) {
+      final start = await _startNode();
+      if (!start.started) {
+        _logStartFailure(start);
+        s.copyWith(enabled: true, leaving: false).save(file);
+        _stopMonitor();
+        throw ControlException('node_start_failed', switch (start.reason) {
+          'node_not_found' =>
+            'программа хранителя не найдена рядом с приложением',
+          _ => 'хранитель не запустился',
+        });
+      }
+    }
+    final Map<String, Object?> progress;
+    try {
+      progress = await _exitNode(cancel: false);
+    } on ControlException catch (e) {
+      // Координатор не знает этот узел (уже удалён): выходить некуда —
+      // останавливаем демон и убираем за собой.
+      if (_nodeGone(e)) {
+        await _stopNode();
+        await _finalizeLeave();
+        return const {'enabled': false, 'leaving': false, 'done': true};
+      }
+      rethrow;
+    }
+    _leaveProgress = progress;
+    if (progress['done'] == true) {
+      await _finalizeLeave();
+      return {'enabled': false, 'leaving': false, ...progress};
+    }
+    _log.info(
+      LogEvent('keeper_leaving', {
+        'remaining_fragments': progress['remainingFragments'],
+        'remaining_bytes': progress['remainingBytes'],
+      }),
+    );
+    return {'enabled': true, 'leaving': true, ...progress};
+  }
+
+  /// Ход выхода для `keeper.info`; `null` — выход не начинался.
+  Map<String, Object?>? get leaveProgress => _leaveProgress;
+
+  /// Координатор не знает узел (`NOT_FOUND`): он уже удалён, выходить
+  /// некуда — роль можно только убрать.
+  static bool _nodeGone(ControlException e) =>
+      e.code == 'coordinator' && e.message.contains('ERROR_CODE_NOT_FOUND');
+
+  /// `exit` локального API демона: объявить выход или отменить его.
+  Future<Map<String, Object?>> _exitNode({required bool cancel}) async {
+    final ControlClient client;
+    try {
+      client = await ControlClient.connect(_endpoint);
+    } on ControlException {
+      throw const ControlException('unavailable', 'хранитель не отвечает');
+    }
+    try {
+      return await client.call('exit', {'cancel': cancel});
+    } finally {
+      await client.close();
+    }
+  }
+
+  void _startMonitor() {
+    if (_monitor != null || _disposed) return;
+    _monitor = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(_monitorTick()),
+    );
+  }
+
+  void _stopMonitor() {
+    _monitor?.cancel();
+    _monitor = null;
+  }
+
+  /// Следит за переносом: демон сам продолжает выход после перезапуска,
+  /// агент только узнаёт ход и доводит выход до конца.
+  Future<void> _monitorTick() async {
+    if (_disposed || _busy || settings?.leaving != true) {
+      if (!_busy) _stopMonitor();
+      return;
+    }
+    try {
+      if (!await _running()) {
+        if (await _leftAt()) {
+          await _finalizeLeave();
+          return;
+        }
+        final now = DateTime.now();
+        if (_nextStartAttempt case final at? when now.isBefore(at)) return;
+        _nextStartAttempt = now.add(const Duration(seconds: 30));
+        final start = await _startNode();
+        if (!start.started) {
+          _logStartFailure(start);
+          return;
+        }
+      }
+      final progress = await _exitNode(cancel: false);
+      _leaveProgress = progress;
+      if (progress['done'] == true) await _finalizeLeave();
+    } on ControlException catch (e) {
+      _log.warning(
+        LogEvent('keeper_leave_check_failed', {'reason': e.message}),
+      );
+    } on Object catch (e, st) {
+      _log.warning(LogEvent('keeper_leave_failed', {'reason': '$e'}), null, st);
+    }
+  }
+
+  /// Перенос закончен: демон удалил фрагменты и остановился. Убрать службу,
+  /// выключить linger, отметить роль выключенной и удалить папку данных
+  /// узла — вышедший узел повторно не запускается, для новой роли нужны
+  /// новые ключи и сертификат.
+  Future<void> _finalizeLeave() async {
+    if (_finalizing) return;
+    _finalizing = true;
+    try {
+      _stopMonitor();
+      final s = settings;
+      await _waitStopped();
+      await launcher.disable();
+      if (s != null && s.lingerByAgent && linger != null) {
+        final problem = await linger!.disable();
+        _log.info(LogEvent('linger_disabled', {'problem': ?problem}));
+      }
+      s
+          ?.copyWith(enabled: false, leaving: false, lingerByAgent: false)
+          .save(file);
+      await _resetNodeData();
+      _leaveProgress = const {
+        'remainingFragments': 0,
+        'remainingBytes': 0,
+        'done': true,
+      };
+      _log.info(const LogEvent('keeper_left'));
+    } finally {
+      _finalizing = false;
+    }
+  }
+
+  /// Ждёт, пока демон освободит папку данных: после `done` он сам удаляет
+  /// фрагменты и останавливается. Папку под работающим демоном не трогаем.
+  Future<void> _waitStopped() async {
+    if (!await _running() && !_locked()) return;
+    final deadline = DateTime.now().add(stopTimeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (!await _running() && !_locked()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    throw const ControlException(
+      'failed',
+      'хранитель не остановился после выхода из сети',
+    );
+  }
+
+  /// `left_at` в индексе узла: координатор удалил узел, фрагменты удалены.
+  /// Читается, только когда демон не запущен (иначе его база занята).
+  Future<bool> _leftAt() async {
+    if (await _running() || _locked()) return false;
+    final index = File('$dataDir/${FragmentStorage.indexFile}');
+    if (!index.existsSync()) return false;
+    final db = FragmentIndex.open(index.path);
+    try {
+      return db.syncValue(NodeDaemon.leftAtKey) != null;
+    } finally {
+      db.close();
+    }
+  }
+
+  /// Убирает папку данных вышедшего узла: ключи, сертификат, `node.yaml`,
+  /// индекс. Фрагменты к этому времени удалил сам демон.
+  Future<void> _resetNodeData() async {
+    final dir = Directory(dataDir).absolute;
+    if (dir.path == home.dir.absolute.path) return;
+    if (!dir.existsSync()) return;
+    await dir.delete(recursive: true);
+    _log.info(LogEvent('keeper_data_removed', {'path': dir.path}));
   }
 
   bool _lingerByAgent = false;
@@ -461,10 +765,27 @@ final class KeeperApi {
     return problem;
   }
 
-  /// Роль включена, а демон не запущен — запустить (старт агента).
+  /// Роль включена, а демон не запущен — запустить (старт агента). Идёт
+  /// выход из роли — только следить за переносом: демон продолжит его сам.
   Future<void> ensureRunning() async {
-    if (settings?.enabled != true) return;
+    final s = settings;
+    if (s == null || !s.enabled) return;
+    if (s.leaving) {
+      _startMonitor();
+      return;
+    }
     if (await _running()) return;
+    if (await _leftAt()) {
+      // Выход закончился, пока агент был остановлен: довести до конца.
+      try {
+        await _finalizeLeave();
+      } on ControlException catch (e) {
+        _log.warning(
+          LogEvent('keeper_leave_finalize_failed', {'reason': e.message}),
+        );
+      }
+      return;
+    }
     final start = await _startNode();
     if (!start.started) {
       _logStartFailure(start);

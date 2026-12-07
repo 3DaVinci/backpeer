@@ -3020,11 +3020,59 @@ abstract class AppLocalizations {
   /// **'Выйти из роли'**
   String get keeperLeave;
 
-  /// No description provided for @keeperLeaveSoon.
+  /// No description provided for @keeperLeaveTitle.
   ///
   /// In ru, this message translates to:
-  /// **'Выход с переносом фрагментов к другим хранителям и освобождением места появится в следующих версиях. Пока хранителя можно выключить.'**
-  String get keeperLeaveSoon;
+  /// **'Выход из роли'**
+  String get keeperLeaveTitle;
+
+  /// No description provided for @keeperLeaveConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хранитель перестанет получать новые фрагменты. Сервер перенесёт его фрагменты на другие узлы, после чего место на диске освободится, а хранитель удалит свои данные. Перенос идёт в фоне и может занять часы: компьютер должен оставаться включённым и в сети. Приложение можно закрыть — ход переноса сохранится.'**
+  String get keeperLeaveConfirm;
+
+  /// No description provided for @keeperLeaveStarting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выход объявлен. Сервер готовит перенос фрагментов — ход появится через несколько секунд.'**
+  String get keeperLeaveStarting;
+
+  /// No description provided for @keeperLeaveRemaining.
+  ///
+  /// In ru, this message translates to:
+  /// **'Осталось перенести фрагментов: {fragments} ({size}).'**
+  String keeperLeaveRemaining(String fragments, String size);
+
+  /// No description provided for @keeperLeaveFinishing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перенос закончен. Хранитель удаляет фрагменты и освобождает место.'**
+  String get keeperLeaveFinishing;
+
+  /// No description provided for @keeperLeaveBackground.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перенос идёт в фоне: приложение можно закрыть, но компьютер должен оставаться включённым и в сети. Роль отключится сама, когда перенос закончится.'**
+  String get keeperLeaveBackground;
+
+  /// No description provided for @keeperLeaveCancel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить выход'**
+  String get keeperLeaveCancel;
+
+  /// No description provided for @keeperLeaveCancelConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выход отменится, и узел снова начнёт получать фрагменты. Уже перенесённые фрагменты останутся на новых узлах. Отменить выход?'**
+  String get keeperLeaveCancelConfirm;
+
+  /// No description provided for @keeperLeaveDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы вышли из роли хранителя: фрагменты перенесены, место освобождено.'**
+  String get keeperLeaveDone;
 
   /// No description provided for @trayBackupNow.
   ///

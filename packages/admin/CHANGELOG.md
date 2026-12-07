@@ -1,3 +1,7 @@
+## 0.0.11-dev.1
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 0.0.11-dev.0
 
  - **FEAT**(support,admin): Telegram-бот поддержки и ответы из панели.

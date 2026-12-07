@@ -7,7 +7,7 @@
 # роли монтируется в /etc/fs-admin/admin.yaml.
 
 ARG NODE_VERSION=22
-ARG DART_VERSION=3.14.0
+ARG DART_VERSION=3.14.2
 
 FROM node:${NODE_VERSION}-bookworm-slim AS web
 WORKDIR /web

@@ -13,13 +13,21 @@ void main() {
     outcome: outcome,
   );
 
+  DateTime? nextAt(
+    AgentSettings settings,
+    AgentState state, {
+    DateTime? now,
+    bool retrySoon = false,
+  }) =>
+      nextScheduledBackup(settings, state, now: now, retrySoon: retrySoon)?.at;
+
   group('расписание', () {
     final settings = AgentSettings(paths: ['/data']);
 
     test('нет папок или только вручную — не по расписанию', () {
-      expect(nextScheduledBackup(AgentSettings(), AgentState()), isNull);
+      expect(nextAt(AgentSettings(), AgentState()), isNull);
       expect(
-        nextScheduledBackup(
+        nextAt(
           AgentSettings(paths: ['/data'], intervalMinutes: null),
           AgentState(lastBackup: record(JobOutcome.ok)),
         ),
@@ -28,17 +36,14 @@ void main() {
     });
 
     test('первый бэкап — сразу', () {
-      final next = nextScheduledBackup(settings, AgentState())!;
+      final next = nextAt(settings, AgentState())!;
       expect(next.isBefore(DateTime.now()), isTrue);
     });
 
     test('после удачного — интервал от начала', () {
       for (final outcome in [JobOutcome.ok, JobOutcome.partial]) {
         expect(
-          nextScheduledBackup(
-            settings,
-            AgentState(lastBackup: record(outcome)),
-          ),
+          nextAt(settings, AgentState(lastBackup: record(outcome))),
           t0.add(const Duration(minutes: 60)),
         );
       }
@@ -48,14 +53,11 @@ void main() {
       'после неудачного — повтор через retryMinutes, не позже интервала',
       () {
         expect(
-          nextScheduledBackup(
-            settings,
-            AgentState(lastBackup: record(JobOutcome.failed)),
-          ),
+          nextAt(settings, AgentState(lastBackup: record(JobOutcome.failed))),
           t0.add(const Duration(minutes: 15)),
         );
         expect(
-          nextScheduledBackup(
+          nextAt(
             AgentSettings(paths: ['/d'], intervalMinutes: 3),
             AgentState(lastBackup: record(JobOutcome.failed)),
           ),
@@ -67,7 +69,7 @@ void main() {
     test('незаконченный бэкап — сразу, даже при ручном режиме', () {
       final started = t0.add(const Duration(hours: 1));
       expect(
-        nextScheduledBackup(
+        nextAt(
           AgentSettings(paths: ['/d'], intervalMinutes: null),
           AgentState(lastBackup: record(JobOutcome.ok), interrupted: started),
         ),
@@ -114,13 +116,10 @@ void main() {
     test('бэкап по расписанию — в разрешённые часы', () {
       final noon = DateTime(2026, 10, 27, 12);
       final s = AgentSettings(paths: ['/d'], hours: const BackupHours(1, 5));
-      expect(
-        nextScheduledBackup(s, AgentState(), now: noon),
-        DateTime(2026, 10, 28, 1),
-      );
+      expect(nextAt(s, AgentState(), now: noon), DateTime(2026, 10, 28, 1));
       // Незаконченный бэкап тоже ждёт окна.
       expect(
-        nextScheduledBackup(s, AgentState(interrupted: noon), now: noon),
+        nextAt(s, AgentState(interrupted: noon), now: noon),
         DateTime(2026, 10, 28, 1),
       );
     });
@@ -302,6 +301,226 @@ void main() {
       expect(AgentState.load(file).lastBackup, isNull);
       file.writeAsStringSync('не json');
       expect(AgentState.load(file).interrupted, isNull);
+    });
+  });
+
+  group('задачи бэкапа', () {
+    JobRecord taskRecord(String id, JobOutcome outcome, {int minutes = 5}) =>
+        JobRecord(
+          startedAt: t0,
+          finishedAt: t0.add(Duration(minutes: minutes)),
+          outcome: outcome,
+          result: {'taskId': id},
+        );
+
+    const docs = BackupTask(
+      id: 'docs',
+      name: 'Документы',
+      paths: ['/data/docs'],
+    );
+    const photo = BackupTask(
+      id: 'photo',
+      name: 'Фото',
+      paths: ['/data/photo'],
+      intervalMinutes: 24 * 60,
+    );
+
+    test('ближайшая задача и разные интервалы', () {
+      final settings = AgentSettings(tasks: [docs, photo]);
+      // Обе ещё не запускались — первая в списке.
+      expect(nextScheduledBackup(settings, AgentState())!.task.id, 'docs');
+
+      // Документы сделаны, фото — нет: фото ждёт с самого начала.
+      final state = AgentState()
+        ..record('backup', taskRecord('docs', JobOutcome.ok));
+      expect(state.taskBackups['docs']!.outcome, JobOutcome.ok);
+      expect(nextScheduledBackup(settings, state)!.task.id, 'photo');
+
+      // Обе сделаны: документы раньше (интервал 1 ч против 24 ч).
+      state.record('backup', taskRecord('photo', JobOutcome.ok));
+      final next = nextScheduledBackup(settings, state)!;
+      expect(next.task.id, 'docs');
+      expect(next.at, t0.add(const Duration(minutes: 60)));
+    });
+
+    test('выключенная задача и задача без папок не запускаются', () {
+      final off = docs.copyWith(enabled: false);
+      final empty = photo.copyWith(paths: const []);
+      expect(
+        nextScheduledBackup(AgentSettings(tasks: [off, empty]), AgentState()),
+        isNull,
+      );
+      expect(
+        nextScheduledBackup(
+          AgentSettings(tasks: [off, photo]),
+          AgentState(),
+        )!.task.id,
+        'photo',
+      );
+    });
+
+    test('свои часы задачи', () {
+      final night = docs.copyWith(hours: const BackupHours(1, 5));
+      final noon = DateTime(2026, 10, 27, 12);
+      expect(
+        nextScheduledBackup(
+          AgentSettings(tasks: [night]),
+          AgentState(),
+          now: noon,
+        )!.at,
+        DateTime(2026, 10, 28, 1),
+      );
+      // Часы другой задачи не мешают.
+      final day = photo.copyWith(hours: const BackupHours(9, 18));
+      expect(
+        nextScheduledBackup(
+          AgentSettings(tasks: [day]),
+          AgentState(),
+          now: noon,
+        )!.at.isAfter(noon),
+        isFalse,
+        reason: 'сейчас в окне — пора',
+      );
+    });
+
+    test('повтор после сбоя — сразу по пробуждению сети', () {
+      final state = AgentState()
+        ..record('backup', taskRecord('docs', JobOutcome.failed));
+      final normal = nextScheduledBackup(AgentSettings(tasks: [docs]), state)!;
+      expect(normal.at, t0.add(const Duration(minutes: 15)));
+      final soon = nextScheduledBackup(
+        AgentSettings(tasks: [docs]),
+        state,
+        retrySoon: true,
+      )!;
+      expect(soon.at.isBefore(DateTime.now()), isTrue);
+    });
+
+    test('незаконченная задача — сразу, даже при ручном режиме', () {
+      final manual = docs.copyWith(intervalMinutes: null);
+      final started = t0.add(const Duration(hours: 1));
+      final next = nextScheduledBackup(
+        AgentSettings(tasks: [manual, photo]),
+        AgentState(interrupted: started, interruptedTask: 'docs'),
+      )!;
+      expect(next.task.id, 'docs');
+      expect(next.at, started);
+    });
+
+    test('итог задания обновляет последний бэкап задачи', () {
+      final state = AgentState()
+        ..record(
+          'backup',
+          JobRecord(
+            startedAt: t0,
+            finishedAt: t0,
+            outcome: JobOutcome.ok,
+            result: const {
+              'taskIds': ['docs', 'photo'],
+            },
+          ),
+        );
+      expect(state.taskBackups['docs']!.outcome, JobOutcome.ok);
+      expect(state.taskBackups['photo']!.outcome, JobOutcome.ok);
+    });
+  });
+
+  group('настройки задач', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('fs-agent-tasks-'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('задачи сохраняются, старые поля — одна задача', () {
+      final file = File('${dir.path}/settings.json');
+      final settings = AgentSettings(
+        tasks: const [
+          BackupTask(
+            id: 'docs',
+            name: 'Документы',
+            paths: ['/a', '/b'],
+            intervalMinutes: null,
+            hours: BackupHours(22, 6),
+          ),
+          BackupTask(id: 'photo', paths: ['/c']),
+        ],
+        verifyHours: const BackupHours(1, 5),
+      )..save(file);
+      final loaded = AgentSettings.load(file);
+      expect(loaded.tasks, hasLength(2));
+      expect(loaded.tasks.first.id, 'docs');
+      expect(loaded.tasks.first.paths, ['/a', '/b']);
+      expect(loaded.tasks.first.intervalMinutes, isNull);
+      expect(loaded.tasks.first.hours!.from, 22);
+      expect(loaded.tasks.last.enabled, isTrue);
+      expect(loaded.verifyHours!.to, 5);
+      expect(loaded.toJson(), settings.toJson());
+
+      file.writeAsStringSync(
+        '{"paths": ["/old"], "intervalMinutes": 5, "hours": {"from": 1, "to": 4}}',
+      );
+      final legacy = AgentSettings.load(file);
+      expect(legacy.tasks.single.id, 'default');
+      expect(legacy.tasks.single.paths, ['/old']);
+      expect(legacy.tasks.single.intervalMinutes, 5);
+      expect(legacy.verifyHours!.from, 1);
+    });
+
+    test('неверные задачи — ConfigException', () {
+      for (final bad in <Object?>[
+        {'tasks': 'нет'},
+        {
+          'tasks': [
+            {
+              'id': '',
+              'paths': ['/a'],
+            },
+          ],
+        },
+        {
+          'tasks': [
+            {
+              'id': 'a',
+              'paths': ['/a'],
+            },
+            {
+              'id': 'a',
+              'paths': ['/b'],
+            },
+          ],
+        },
+        {
+          'tasks': [
+            {
+              'id': 'a',
+              'paths': ['относительный'],
+            },
+          ],
+        },
+        {
+          'tasks': [
+            {
+              'id': 'a',
+              'paths': ['/a'],
+              'intervalMinutes': 0,
+            },
+          ],
+        },
+        {
+          'tasks': [
+            {
+              'id': 'a',
+              'paths': ['/a'],
+              'enabled': 'да',
+            },
+          ],
+        },
+      ]) {
+        expect(
+          () => AgentSettings.fromJson(bad! as Map<String, Object?>),
+          throwsA(isA<ConfigException>()),
+          reason: '$bad',
+        );
+      }
     });
   });
 }

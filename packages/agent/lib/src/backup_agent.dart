@@ -76,15 +76,24 @@ final class RunningJob {
   /// оставшегося времени; `null` — ещё считается.
   BackupEstimate? estimate;
 
-  /// Папки этого бэкапа, когда он запущен отдельно по одной (`backup`
-  /// с `paths`); `null` — все настроенные.
+  /// Папки этого бэкапа: папки задачи или выбранные вручную.
   List<String>? paths;
+
+  /// Задача этого бэкапа; `null` — ручной бэкап «все задачи» или старый
+  /// бэкап всех папок.
+  String? taskId;
+  String? taskName;
+
+  /// Задачи, чьи папки вошли в бэкап: у них обновится последний бэкап.
+  List<String> taskIds = const [];
 
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'trigger': trigger,
     'startedAt': startedAt.toUtc().toIso8601String(),
     'paths': ?paths,
+    'taskId': ?taskId,
+    'taskName': ?taskName,
     'progress': progress,
   };
 }
@@ -313,6 +322,7 @@ final class BackupAgent {
   Timer? _timer;
   Timer? _powerWatch;
   DateTime? _nextAt;
+  BackupTask? _nextTask;
   DateTime? _nextVerifyAt;
   bool _paused = false;
   bool _waitingForPower = false;
@@ -364,17 +374,22 @@ final class BackupAgent {
     _timer?.cancel();
     _timer = null;
     _nextAt = null;
+    _nextTask = null;
     _nextVerifyAt = null;
     if (_stopping != null || _paused || !paths.home.initialized) {
       _waitingForPower = false;
       _publishStatus();
       return;
     }
-    _nextAt = nextScheduledBackup(settings, state);
-    if (_retrySoon &&
-        _nextAt != null &&
-        state.lastBackup?.outcome == JobOutcome.failed) {
+    if (state.interrupted != null &&
+        state.interruptedTask == null &&
+        settings.tasks.length > 1) {
+      // Старый прерванный бэкап без задачи: продолжить все папки целиком.
       _nextAt = DateTime.now();
+    } else {
+      final due = nextScheduledBackup(settings, state, retrySoon: _retrySoon);
+      _nextTask = due?.task;
+      _nextAt = due?.at;
     }
     if (_asleep) {
       // Таймеры во сне не идут, а после пробуждения _onSystem пересчитает.
@@ -435,10 +450,27 @@ final class BackupAgent {
       return;
     }
     _waitingForPower = false;
-    final trigger = kind == JobKind.backup && state.interrupted != null
-        ? 'resume'
-        : 'schedule';
-    await _run(kind, trigger);
+    if (kind == JobKind.verify) {
+      await _run(JobKind.verify, 'schedule');
+      return;
+    }
+    final task = _nextTask;
+    if (task == null) {
+      // Старый прерванный бэкап всех папок (без задачи) — продолжить всё.
+      if (state.interrupted != null) {
+        await _run(JobKind.backup, 'resume');
+      } else {
+        _reschedule();
+      }
+      return;
+    }
+    final resume =
+        state.interrupted != null &&
+        (state.interruptedTask == task.id ||
+            (state.interruptedTask == null && settings.tasks.length == 1));
+    await _run(JobKind.backup, resume ? 'resume' : 'schedule', {
+      'taskId': task.id,
+    });
   }
 
   /// Пока идёт бэкап по расписанию с `onlyOnAcPower`, следить за питанием:
@@ -640,10 +672,24 @@ final class BackupAgent {
         'нет учётной записи на этом устройстве',
       );
     }
-    final job = _job = RunningJob(kind, trigger);
+    final taskId = kind == JobKind.backup && params['taskId'] is String
+        ? params['taskId']! as String
+        : null;
+    final job = _job = RunningJob(kind, trigger)
+      ..taskId = taskId
+      ..taskName = taskId == null ? null : _task(taskId)?.name;
     _timer?.cancel();
     final KeyMaterial? material;
     try {
+      if (kind == JobKind.backup) {
+        // Папки и задачи — до ключей: чужая папка сразу ошибка, а не
+        // задание, которое упадёт в фоне; задачи попадут в итог, даже
+        // если сеанс не откроется.
+        final selection = _backupSelection(params);
+        job
+          ..paths = selection.paths
+          ..taskIds = [for (final t in selection.tasks) t.id];
+      }
       material = await _material();
     } on Object {
       _job = null;
@@ -699,6 +745,7 @@ final class BackupAgent {
     );
     if (job.kind == JobKind.backup) {
       state.interrupted ??= job.startedAt;
+      state.interruptedTask ??= job.taskId;
       state.save(paths.state);
     }
     JobRecord record;
@@ -719,7 +766,10 @@ final class BackupAgent {
         outcome: result.$1,
         result: result.$2,
       );
-      if (job.kind == JobKind.backup) state.interrupted = null;
+      if (job.kind == JobKind.backup) {
+        state.interrupted = null;
+        state.interruptedTask = null;
+      }
     } on CancelledException {
       // Незаконченный бэкап продолжится после паузы или перезапуска.
       record = JobRecord(
@@ -733,6 +783,7 @@ final class BackupAgent {
           if (job.onBattery) 'reason': 'on_battery',
           if (job.asleep) 'reason': 'sleep',
           if (job.kind == JobKind.backup) 'continues': true,
+          ..._taskResult(job),
         },
       );
     } on Object catch (e, st) {
@@ -749,9 +800,13 @@ final class BackupAgent {
         finishedAt: DateTime.now(),
         outcome: JobOutcome.failed,
         error: message,
+        result: _taskResult(job),
       );
       // Повтор — по расписанию через retryMinutes, а не сразу.
-      if (job.kind == JobKind.backup) state.interrupted = null;
+      if (job.kind == JobKind.backup) {
+        state.interrupted = null;
+        state.interruptedTask = null;
+      }
     }
     state
       ..record(job.kind.name, record)
@@ -795,6 +850,14 @@ final class BackupAgent {
     }
   }
 
+  /// Задача (и задачи) бэкапа в итоге задания: по ним обновляется
+  /// расписание каждой задачи.
+  Map<String, Object?> _taskResult(RunningJob job) => {
+    'taskId': ?job.taskId,
+    'taskName': ?job.taskName,
+    if (job.taskIds.isNotEmpty) 'taskIds': job.taskIds,
+  };
+
   void _progress(RunningJob job, Map<String, Object?> data) {
     job.progress = data;
     _control.publish('progress', {'kind': job.kind.name, ...data});
@@ -806,8 +869,11 @@ final class BackupAgent {
     AppConfig config,
     Map<String, Object?> params,
   ) async {
-    final roots = _backupPaths(params);
-    job.paths = roots;
+    final selection = _backupSelection(params);
+    final roots = selection.paths;
+    job
+      ..paths = roots
+      ..taskIds = [for (final t in selection.tasks) t.id];
     final excludes = [...config.excludes, ...settings.excludeRulesList];
     // Оценка объёма — параллельно, в своём isolate: обход синхронный.
     unawaited(
@@ -844,12 +910,14 @@ final class BackupAgent {
     // Снимок сохранён: очистка ниже уже не продолжение этого бэкапа.
     state
       ..interrupted = null
+      ..interruptedTask = null
       ..save(paths.state);
     final st = result.stats;
     final clean = result.report.isClean && result.warnings.isEmpty;
     return (
       clean ? JobOutcome.ok : JobOutcome.partial,
       <String, Object?>{
+        ..._taskResult(job),
         'snapshotId': bytesToHex(result.snapshot.snapshotId),
         'sequence': result.snapshot.sequence.toInt(),
         'files': st.files,
@@ -907,31 +975,73 @@ final class BackupAgent {
     );
   }
 
-  /// Папки этого бэкапа: `paths` из параметров — бэкап отдельной папки с
-  /// экрана «Бэкап» (подмножество настроенных), без них — все настроенные.
-  List<String> _backupPaths(Map<String, Object?> params) {
-    final raw = params['paths'];
-    final List<String> roots;
-    if (raw == null) {
-      roots = settings.paths;
-    } else {
-      if (raw is! List<Object?> || raw.any((p) => p is! String)) {
+  /// Папки и задачи этого бэкапа: `taskId` — задача; `paths` — подмножество
+  /// папок (старый запуск отдельной папки); без них — все включённые
+  /// задачи.
+  ({List<String> paths, List<BackupTask> tasks}) _backupSelection(
+    Map<String, Object?> params,
+  ) {
+    final rawTask = params['taskId'];
+    final rawPaths = params['paths'];
+    if (rawTask != null && rawPaths != null) {
+      throw const ControlException(
+        'bad_request',
+        'укажите taskId или paths, не оба',
+      );
+    }
+    if (rawTask != null) {
+      if (rawTask is! String) {
+        throw const ControlException('bad_request', 'taskId — строка');
+      }
+      final task = _task(rawTask);
+      if (task == null) {
+        throw ControlException('not_found', 'нет задачи $rawTask');
+      }
+      if (task.paths.isEmpty) {
+        throw const ControlException(
+          'bad_request',
+          'в задаче не выбраны папки',
+        );
+      }
+      return (paths: task.paths, tasks: [task]);
+    }
+    if (rawPaths != null) {
+      if (rawPaths is! List<Object?> || rawPaths.any((p) => p is! String)) {
         throw const ControlException('bad_request', 'paths — список строк');
       }
-      roots = raw.cast<String>();
+      final roots = rawPaths.cast<String>();
       for (final path in roots) {
-        if (!settings.paths.contains(path)) {
+        if (!settings.knownPaths.contains(path)) {
           throw ControlException(
             'bad_request',
-            'папка не выбрана для бэкапа: $path',
+            'папка не выбрана ни в одной задаче: $path',
           );
         }
       }
+      if (roots.isEmpty) {
+        throw const ControlException('bad_request', 'не выбраны папки');
+      }
+      return (
+        paths: roots,
+        tasks: [
+          for (final t in settings.tasks)
+            if (roots.any(t.paths.contains)) t,
+        ],
+      );
     }
+    final tasks = settings.activeTasks;
+    final roots = settings.activePaths;
     if (roots.isEmpty) {
       throw const ControlException('bad_request', 'не выбраны папки');
     }
-    return roots;
+    return (paths: roots, tasks: tasks);
+  }
+
+  BackupTask? _task(String id) {
+    for (final task in settings.tasks) {
+      if (task.id == id) return task;
+    }
+    return null;
   }
 
   /// Оценка объёма в отдельном isolate: обход синхронный (FFI к libc).
@@ -1615,16 +1725,46 @@ final class BackupAgent {
     'configured': paths.home.initialized,
     'job': _job?.toJson(),
     'nextBackupAt': _nextAt?.toUtc().toIso8601String(),
+    'nextBackupTaskId': ?_nextTask?.id,
     'nextVerifyAt': _nextVerifyAt?.toUtc().toIso8601String(),
     'interrupted': state.interrupted != null,
+    'interruptedTask': ?state.interruptedTask,
     'lastBackup': state.lastBackup?.toJson(),
     'lastOkBackupAt': state.lastOkBackupAt?.toUtc().toIso8601String(),
     'lastVerify': state.lastVerify?.toJson(),
     'lastRestore': state.lastRestore?.toJson(),
+    'tasks': _tasksJson(),
     'health': health.toJson(),
     'keys': _keysJson(),
     'settings': _settingsJson(),
   };
+
+  /// Задачи с ходом расписания: последний бэкап и когда следующий.
+  List<Map<String, Object?>> _tasksJson() {
+    final now = DateTime.now();
+    final legacyAll =
+        state.interrupted != null &&
+        state.interruptedTask == null &&
+        settings.tasks.length > 1;
+    return [
+      for (final task in settings.tasks)
+        {
+          ...task.toJson(),
+          'lastBackup':
+              ?(state.taskBackups[task.id] ??
+                      (settings.tasks.length == 1 ? state.lastBackup : null))
+                  ?.toJson(),
+          'nextBackupAt': ?(legacyAll
+              ? null
+              : nextTaskBackup(
+                  settings,
+                  state,
+                  task,
+                  now: now,
+                )?.at.toUtc().toIso8601String()),
+        },
+    ];
+  }
 
   /// Здоровье бэкапа сейчас (5.3.4).
   HealthReport get health => assessHealth(settings, state);
@@ -1748,18 +1888,20 @@ final class BackupAgent {
             }
             config.save(paths.home);
           }
-          for (final p in next.paths) {
-            if (!Directory(p).isAbsolute) {
-              throw ControlException('bad_request', 'путь не абсолютный: $p');
+          for (final task in next.tasks) {
+            for (final p in task.paths) {
+              if (!Directory(p).isAbsolute) {
+                throw ControlException('bad_request', 'путь не абсолютный: $p');
+              }
             }
           }
           next.save(paths.settings);
           settings = next;
           _log.info(
             LogEvent('settings_changed', {
-              'paths': next.paths.length,
-              'intervalMinutes': next.intervalMinutes,
-              'hours': ?next.hours?.toJson(),
+              'tasks': next.tasks.length,
+              'paths': next.activePaths.length,
+              'verifyHours': ?next.verifyHours?.toJson(),
               'onlyOnAcPower': next.onlyOnAcPower,
               if (retention) 'retention': nextPolicy?.toJson(),
               if (upload != null || download != null)
@@ -1780,9 +1922,11 @@ final class BackupAgent {
       case 'backup':
         // Папки проверяются до запуска задания: чужая папка — сразу
         // `bad_request`, а не задание, которое упадёт в фоне. Без `paths`
-        // (все настроенные папки) решает `_backup`: так бэкап без
+        // и `taskId` (все задачи) решает `_backup`: так бэкап без
         // учётной записи по-прежнему отвечает `not_configured`.
-        if (params['paths'] != null) _backupPaths(params);
+        if (params['paths'] != null || params['taskId'] != null) {
+          _backupSelection(params);
+        }
         return {'started': await _run(JobKind.backup, 'manual', params)};
       case 'verify':
         return {'started': await _run(JobKind.verify, 'manual', params)};
@@ -1866,22 +2010,18 @@ final class BackupAgent {
     final AgentSettings draft;
     try {
       draft = settings.merge({
-        for (final key in ['paths', 'excludes', 'excludePresets'])
+        for (final key in ['excludes', 'excludePresets'])
           if (params.containsKey(key)) key: params[key],
       });
     } on ConfigException catch (e) {
       throw ControlException('bad_request', e.message);
     }
-    for (final p in draft.paths) {
-      if (!Directory(p).isAbsolute) {
-        throw ControlException('bad_request', 'путь не абсолютный: $p');
-      }
-    }
+    final roots = _backupSelection(params).paths;
     final common = paths.home.initialized
         ? AppConfig.load(paths.home).excludes
         : const <String>[];
     final watch = Stopwatch()..start();
-    final estimate = await _estimate(draft.paths, [
+    final estimate = await _estimate(roots, [
       ...common,
       ...draft.excludeRulesList,
     ]);

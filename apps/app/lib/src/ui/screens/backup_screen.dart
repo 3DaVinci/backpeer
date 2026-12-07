@@ -2,20 +2,22 @@ import 'package:app/l10n/app_localizations.dart';
 import 'package:app/src/app_scope.dart';
 import 'package:app/src/services/process_link.dart';
 import 'package:app/src/ui/backup/delete_section.dart';
-import 'package:app/src/ui/backup/folders_section.dart';
+import 'package:app/src/ui/backup/excludes_section.dart';
 import 'package:app/src/ui/backup/history_section.dart';
 import 'package:app/src/ui/backup/network_section.dart';
 import 'package:app/src/ui/backup/retention_section.dart';
 import 'package:app/src/ui/backup/schedule_section.dart';
+import 'package:app/src/ui/backup/tasks_section.dart';
 import 'package:app/src/ui/screens/overview_screen.dart';
 import 'package:app/src/ui/widgets/job_progress.dart';
 import 'package:app/src/ui/widgets/section.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Бэкап (задачи 5.3.1–5.3.3, 5.3.5): текущий бэкап с запуском, папки и
-/// исключения с оценкой объёма (у каждой папки — свой запуск), расписание,
-/// хранение снимков, история. Всё меняется методом агента `settings` и
-/// действует сразу — расписание выполняет агент, а не открытое окно.
+/// Бэкап (задачи 5.3.1–5.3.6): текущий бэкап с запуском, задачи бэкапа
+/// (свои папки и расписание у каждой), общие исключения, общее расписание
+/// проверки, хранение снимков, история. Всё меняется методом агента
+/// `settings` и действует сразу — расписание выполняет агент, а не
+/// открытое окно.
 class BackupScreen extends StatelessWidget {
   const new({super.key});
 
@@ -33,6 +35,14 @@ class BackupScreen extends StatelessWidget {
         final backup = job != null && job['kind'] == 'backup' ? job : null;
         final connected = agent.state == LinkState.connected;
         final paused = status?['status'] == 'paused';
+        final storedName = backup?['taskName'];
+        final taskName = storedName is String && storedName.trim().isNotEmpty
+            ? storedName
+            : taskDisplayNameById(
+                l10n,
+                tasksOf(status, settings),
+                backup?['taskId'],
+              );
         return ScreenBody(
           title: l10n.navBackup,
           children: [
@@ -43,6 +53,10 @@ class BackupScreen extends StatelessWidget {
                   : Chip(label: Text(agentStatusName(l10n, status?['status']))),
               children: [
                 if (backup != null) ...[
+                  if (taskName != null) ...[
+                    Text(l10n.backupTaskRunning(taskName)),
+                    const SizedBox(height: 8),
+                  ],
                   JobProgress(job: backup),
                   if (backup['paths'] case final List<Object?> paths
                       when paths.isNotEmpty) ...[
@@ -84,7 +98,8 @@ class BackupScreen extends StatelessWidget {
                 ),
               ],
             ),
-            FoldersSection(agent: agent, settings: settings),
+            TasksSection(agent: agent, status: status, settings: settings),
+            ExcludesSection(agent: agent, settings: settings),
             ScheduleSection(agent: agent, settings: settings),
             NetworkSection(agent: agent, settings: settings),
             RetentionSection(agent: agent, settings: settings),

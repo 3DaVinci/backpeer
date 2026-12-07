@@ -167,6 +167,71 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save the key in the system — the password will be needed after a restart.';
 
   @override
+  String get backupTasks => 'Backup tasks';
+
+  @override
+  String get backupTasksHint =>
+      'Each task has its own folders and schedule. You can create as many tasks as you like.';
+
+  @override
+  String get addBackupTask => 'Add task';
+
+  @override
+  String backupTaskName(int number) {
+    return 'Backup $number';
+  }
+
+  @override
+  String get backupTaskEnabled => 'Task enabled';
+
+  @override
+  String get backupTaskNoPaths =>
+      'No folders selected — the task does not run on a schedule.';
+
+  @override
+  String get backupTaskNoPathsShort => 'no folders selected';
+
+  @override
+  String get backupTaskNext => 'Next run';
+
+  @override
+  String get backupTaskLast => 'Last backup';
+
+  @override
+  String get backupTaskNever => 'never yet';
+
+  @override
+  String get backupTaskRun => 'Run task';
+
+  @override
+  String get backupTaskRename => 'Rename';
+
+  @override
+  String get backupTaskNameHint => 'Task name';
+
+  @override
+  String get backupTaskRemove => 'Delete task';
+
+  @override
+  String backupTaskRemoveConfirm(String name) {
+    return 'Task “$name” will be deleted; snapshots stay in the history. Delete?';
+  }
+
+  @override
+  String backupTaskRunning(String name) {
+    return 'Task “$name”';
+  }
+
+  @override
+  String get backupExcludes => 'Exclusions';
+
+  @override
+  String get backupExcludesHint => 'These apply to all tasks.';
+
+  @override
+  String get verifyHours => 'Verify only during set hours';
+
+  @override
   String get backupFolders => 'Folders to back up';
 
   @override
@@ -1247,7 +1312,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scheduleNote =>
-      'Scheduled backups are run by the background agent — you can close this window.';
+      'Scheduled backups are run by the background agent — you can close this window. The check is shared by all tasks.';
 
   @override
   String get retention => 'Snapshot retention';

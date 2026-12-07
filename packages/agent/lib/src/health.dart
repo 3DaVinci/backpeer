@@ -70,13 +70,48 @@ HealthReport assessHealth(
   final reasons = <HealthReason>[];
   final last = state.lastBackup;
   final okAt = state.lastOkBackupAt;
-  if (last != null && last.outcome == JobOutcome.failed) {
+  // Последний бэкап каждой задачи; в старом состоянии без задач —
+  // единственный общий.
+  final records = <(BackupTask?, JobRecord)>[
+    for (final task in settings.tasks)
+      if (task.enabled && task.paths.isNotEmpty)
+        if (state.taskBackups[task.id] ??
+                (settings.tasks.length == 1 ? last : null)
+            case final rec?)
+          (task, rec),
+    if (settings.tasks.isEmpty && last != null) (null, last),
+  ];
+  for (final (task, rec) in records) {
+    if (rec.outcome != JobOutcome.failed) continue;
     reasons.add(
       HealthReason(
         'backup_failed',
-        'последний бэкап не удался: ${last.error ?? 'ошибка'}',
+        'последний бэкап${_taskSuffix(task)} не удался: '
+            '${rec.error ?? 'ошибка'}',
       ),
     );
+  }
+  for (final (task, rec) in records) {
+    final interval = task?.intervalMinutes;
+    if (interval == null) continue;
+    if (rec.outcome != JobOutcome.ok && rec.outcome != JobOutcome.partial) {
+      continue;
+    }
+    // Пропущено три бэкапа подряд, но не меньше двух суток: ноутбук
+    // мог быть выключен на выходные.
+    final limit = Duration(minutes: interval * 3);
+    final stale = limit > const Duration(days: 2)
+        ? limit
+        : const Duration(days: 2);
+    if (at.difference(rec.finishedAt) > stale) {
+      reasons.add(
+        HealthReason(
+          'backup_stale',
+          'удачного бэкапа${_taskSuffix(task)} не было '
+              '${at.difference(rec.finishedAt).inHours} ч',
+        ),
+      );
+    }
   }
   if (last?.result['warnings'] case final List<Object?> w when w.isNotEmpty) {
     reasons.add(
@@ -85,22 +120,6 @@ HealthReport assessHealth(
         'координатор показал не все снимки (${w.join(', ')})',
       ),
     );
-  }
-  if (settings.intervalMinutes case final interval? when okAt != null) {
-    // Пропущено три бэкапа подряд, но не меньше двух суток: ноутбук
-    // мог быть выключен на выходные.
-    final limit = Duration(minutes: interval * 3);
-    final stale = limit > const Duration(days: 2)
-        ? limit
-        : const Duration(days: 2);
-    if (at.difference(okAt) > stale) {
-      reasons.add(
-        HealthReason(
-          'backup_stale',
-          'удачного бэкапа не было ${at.difference(okAt).inHours} ч',
-        ),
-      );
-    }
   }
   final verify = state.lastVerify;
   if (verify != null) {
@@ -168,3 +187,7 @@ HealthReport assessHealth(
   }
   return HealthReport(state: health, reasons: reasons, lastVerify: verify);
 }
+
+/// « задачи «Имя»» для сообщения; у задачи без имени — пусто.
+String _taskSuffix(BackupTask? task) =>
+    task == null || task.name.isEmpty ? '' : ' задачи «${task.name}»';

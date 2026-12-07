@@ -268,6 +268,9 @@ void main() {
     await tester.tap(find.text('Бэкап').first);
     await tester.pumpAndSettle();
     expect(find.text('/home/user/Документы'), findsOneWidget);
+    expect(find.text('Задачи бэкапа'), findsOneWidget);
+    await tester.tap(find.text('Бэкап 1'));
+    await tester.pumpAndSettle();
     expect(find.text('раз в час'), findsOneWidget);
 
     await tester.tap(find.text('Восстановление'));

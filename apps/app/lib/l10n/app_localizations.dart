@@ -374,6 +374,120 @@ abstract class AppLocalizations {
   /// **'Сохранить ключ в системе не удалось — пароль понадобится после перезапуска.'**
   String get notRemembered;
 
+  /// No description provided for @backupTasks.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задачи бэкапа'**
+  String get backupTasks;
+
+  /// No description provided for @backupTasksHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'У каждой задачи свои папки и своё расписание. Задач может быть сколько угодно.'**
+  String get backupTasksHint;
+
+  /// No description provided for @addBackupTask.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить задачу'**
+  String get addBackupTask;
+
+  /// No description provided for @backupTaskName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бэкап {number}'**
+  String backupTaskName(int number);
+
+  /// No description provided for @backupTaskEnabled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задача включена'**
+  String get backupTaskEnabled;
+
+  /// No description provided for @backupTaskNoPaths.
+  ///
+  /// In ru, this message translates to:
+  /// **'Папки не выбраны — по расписанию задача не запускается.'**
+  String get backupTaskNoPaths;
+
+  /// No description provided for @backupTaskNoPathsShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'папки не выбраны'**
+  String get backupTaskNoPathsShort;
+
+  /// No description provided for @backupTaskNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующий запуск'**
+  String get backupTaskNext;
+
+  /// No description provided for @backupTaskLast.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последний бэкап'**
+  String get backupTaskLast;
+
+  /// No description provided for @backupTaskNever.
+  ///
+  /// In ru, this message translates to:
+  /// **'ещё не было'**
+  String get backupTaskNever;
+
+  /// No description provided for @backupTaskRun.
+  ///
+  /// In ru, this message translates to:
+  /// **'Запустить задачу'**
+  String get backupTaskRun;
+
+  /// No description provided for @backupTaskRename.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переименовать'**
+  String get backupTaskRename;
+
+  /// No description provided for @backupTaskNameHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Название задачи'**
+  String get backupTaskNameHint;
+
+  /// No description provided for @backupTaskRemove.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить задачу'**
+  String get backupTaskRemove;
+
+  /// No description provided for @backupTaskRemoveConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задача «{name}» будет удалена, снимки останутся в истории. Удалить?'**
+  String backupTaskRemoveConfirm(String name);
+
+  /// No description provided for @backupTaskRunning.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задача «{name}»'**
+  String backupTaskRunning(String name);
+
+  /// No description provided for @backupExcludes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Исключения'**
+  String get backupExcludes;
+
+  /// No description provided for @backupExcludesHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Действуют для всех задач.'**
+  String get backupExcludesHint;
+
+  /// No description provided for @verifyHours.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверять только в заданные часы'**
+  String get verifyHours;
+
   /// No description provided for @backupFolders.
   ///
   /// In ru, this message translates to:
@@ -2153,7 +2267,7 @@ abstract class AppLocalizations {
   /// No description provided for @scheduleNote.
   ///
   /// In ru, this message translates to:
-  /// **'Бэкап по расписанию делает фоновый агент — окно можно закрыть.'**
+  /// **'Бэкап по расписанию делает фоновый агент — окно можно закрыть. Проверка общая для всех задач.'**
   String get scheduleNote;
 
   /// No description provided for @retention.

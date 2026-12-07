@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/l10n/app_localizations.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/ui/backup/tasks_section.dart';
 import 'package:app/src/ui/format.dart';
 import 'package:app/src/ui/screens/overview_screen.dart';
 import 'package:app/src/ui/widgets/section.dart';
@@ -71,6 +72,15 @@ class _HistorySectionState extends State<HistorySection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final jobs = _jobs;
+    final tasks = tasksOf(
+      widget.agent.status,
+      (widget.agent.status?['settings'] as Map<String, Object?>?) ?? const {},
+    );
+    final taskNames = {
+      for (var i = 0; i < tasks.length; i++)
+        if (tasks[i]['id'] case final String id)
+          id: taskDisplayName(l10n, tasks[i], i),
+    };
     return Section(
       title: l10n.history,
       trailing: IconButton(
@@ -82,7 +92,7 @@ class _HistorySectionState extends State<HistorySection> {
         if (_error case final error?) Text(l10n.failed(error)),
         if (jobs != null && jobs.isEmpty) Text(l10n.noHistory),
         for (final job in jobs ?? const <Map<String, Object?>>[])
-          _JobTile(job: job),
+          _JobTile(job: job, taskNames: taskNames),
         const SizedBox(height: 8),
         Text(
           l10n.snapshotsOnRestore,
@@ -152,9 +162,10 @@ String jobSummary(AppLocalizations l10n, Map<String, Object?> job) {
 }
 
 class _JobTile extends StatelessWidget {
-  const new({required this.job});
+  const new({required this.job, required this.taskNames});
 
   final Map<String, Object?> job;
+  final Map<String, String> taskNames;
 
   @override
   Widget build(BuildContext context) {
@@ -167,11 +178,20 @@ class _JobTile extends StatelessWidget {
       'cancelled' => (Icons.pause_circle_outline, scheme.onSurfaceVariant),
       _ => (Icons.error_outline, scheme.error),
     };
+    final result = job['result'] as Map<String, Object?>?;
+    final stored = result?['taskName'];
+    final resolved = stored is String && stored.isNotEmpty
+        ? stored
+        : switch (result?['taskId']) {
+            final String id => taskNames[id],
+            _ => null,
+          };
+    final task = resolved == null ? '' : ' «$resolved»';
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: color),
       title: Text(
-        '${jobName(l10n, job['kind'])} — ${outcomeName(l10n, outcome)} '
+        '${jobName(l10n, job['kind'])}$task — ${outcomeName(l10n, outcome)} '
         '(${_trigger(l10n, job['trigger'])})',
       ),
       subtitle: Text(

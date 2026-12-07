@@ -81,10 +81,13 @@ final class AgentState {
     this.lastVerify,
     this.lastRestore,
     this.interrupted,
+    this.interruptedTask,
     this.lastOkBackupAt,
     List<JobRecord>? history,
+    Map<String, JobRecord>? taskBackups,
     this.notifiedHealth,
-  }) : history = history ?? [];
+  }) : history = history ?? [],
+       taskBackups = taskBackups ?? {};
 
   factory load(File file) {
     try {
@@ -103,11 +106,18 @@ final class AgentState {
         lastVerify: record('lastVerify'),
         lastRestore: record('lastRestore'),
         interrupted: time('interrupted'),
+        interruptedTask: json['interruptedTask'] as String?,
         lastOkBackupAt: time('lastOkBackupAt'),
         history: [
           for (final r in (json['history'] as List<Object?>?) ?? const [])
             if (r is Map<String, Object?>) JobRecord.fromJson(r),
         ],
+        taskBackups: {
+          for (final MapEntry(:key, :value)
+              in ((json['taskBackups'] as Map<String, Object?>?) ?? const {})
+                  .entries)
+            if (value is Map<String, Object?>) key: JobRecord.fromJson(value),
+        },
         notifiedHealth: json['notifiedHealth'] as String?,
       );
     } on PathNotFoundException {
@@ -128,11 +138,18 @@ final class AgentState {
   /// Когда начат бэкап, который не закончился; `null` — такого нет.
   DateTime? interrupted;
 
+  /// Задача незаконченного бэкапа; `null` — старый бэкап всех папок или
+  /// бэкап без задач.
+  String? interruptedTask;
+
   /// Когда закончился последний удачный бэкап (`ok` или `partial`).
   DateTime? lastOkBackupAt;
 
   /// Итоги заданий, от старых к новым, не больше [historyLimit].
   final List<JobRecord> history;
+
+  /// Последний бэкап каждой задачи (id задачи → итог).
+  final Map<String, JobRecord> taskBackups;
 
   /// О каком состоянии здоровья уже уведомили (`HealthReport.signature`);
   /// `null` — уведомлять не о чем.
@@ -146,6 +163,15 @@ final class AgentState {
         if (record.outcome == JobOutcome.ok ||
             record.outcome == JobOutcome.partial) {
           lastOkBackupAt = record.finishedAt;
+        }
+        final ids = <String>{
+          if (record.result['taskId'] case final String id) id,
+          for (final id
+              in (record.result['taskIds'] as List<Object?>?) ?? const [])
+            if (id is String) id,
+        };
+        for (final id in ids) {
+          taskBackups[id] = record;
         }
       case 'verify':
         lastVerify = record;
@@ -163,8 +189,13 @@ final class AgentState {
     'lastVerify': ?lastVerify?.toJson(),
     'lastRestore': ?lastRestore?.toJson(),
     'interrupted': ?interrupted?.toUtc().toIso8601String(),
+    'interruptedTask': ?interruptedTask,
     'lastOkBackupAt': ?lastOkBackupAt?.toUtc().toIso8601String(),
     'history': [for (final r in history) r.toJson()],
+    'taskBackups': {
+      for (final MapEntry(:key, :value) in taskBackups.entries)
+        key: value.toJson(),
+    },
     'notifiedHealth': ?notifiedHealth,
   };
 

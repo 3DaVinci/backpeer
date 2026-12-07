@@ -31,6 +31,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  List<Map<String, Object?>> sentTasks(FakeProcess agent) => [
+    for (final t in (agent.last('settings')['tasks']! as List<Object?>))
+      t! as Map<String, Object?>,
+  ];
+
   testWidgets('папки, наборы исключений, свои правила, оценка объёма', (
     tester,
   ) async {
@@ -48,16 +53,19 @@ void main() {
       },
     );
     await openBackup(tester, agent, picked: '/home/user/Фото');
+    // Папки задачи — внутри карточки задачи.
+    await tester.tap(find.text('Бэкап 1'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Добавить папку'));
     await tester.pumpAndSettle();
-    expect(agent.last('settings')['paths'], [
+    expect(sentTasks(agent).single['paths'], [
       '/home/user/Документы',
       '/home/user/Фото',
     ]);
     await tester.tap(find.byTooltip('Убрать из бэкапа'));
     await tester.pumpAndSettle();
-    expect(agent.last('settings')['paths'], isEmpty);
+    expect(sentTasks(agent).single['paths'], isEmpty);
 
     // Наборы: включены три по умолчанию; выключаем кеши, включаем сборку.
     await tester.tap(find.text('Кеши программ'));
@@ -87,32 +95,42 @@ void main() {
     expect(find.text('Нет доступа или особые файлы: 2'), findsOneWidget);
   });
 
-  testWidgets('расписание: частота, часы, только от сети, проверка', (
+  testWidgets('расписание задачи: частота, часы; общие: сеть и проверка', (
     tester,
   ) async {
     final agent = FakeProcess(status: agentStatus());
     await openBackup(tester, agent);
+    await tester.tap(find.text('Бэкап 1'));
+    await tester.pumpAndSettle();
     expect(find.text('раз в час'), findsOneWidget);
     await tester.tap(find.text('раз в час'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('раз в неделю').last);
     await tester.pumpAndSettle();
-    expect(agent.last('settings'), {'intervalMinutes': 7 * 24 * 60});
+    expect(sentTasks(agent).single['intervalMinutes'], 7 * 24 * 60);
 
     await tester.tap(find.text('Только в заданные часы'));
     await tester.pumpAndSettle();
-    expect(agent.last('settings'), {
-      'hours': {'from': 22, 'to': 7},
-    });
+    expect(sentTasks(agent).single['hours'], {'from': 22, 'to': 7});
+
     await tester.tap(find.text('Только от сети'));
     await tester.pumpAndSettle();
     expect(agent.last('settings'), {'onlyOnAcPower': true});
 
-    // Часы заданы — выбор начала окна.
+    // Часы задачи заданы — выбор начала окна.
     agent.update(
       status: agentStatus(
         settings: {
-          'hours': {'from': 22, 'to': 7},
+          'tasks': [
+            {
+              'id': 'default',
+              'name': '',
+              'paths': ['/home/user/Документы'],
+              'intervalMinutes': 7 * 24 * 60,
+              'hours': {'from': 22, 'to': 7},
+              'enabled': true,
+            },
+          ],
           'onlyOnAcPower': true,
         },
       ),
@@ -122,10 +140,33 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('1:00').last);
     await tester.pumpAndSettle();
-    expect(agent.last('settings'), {
-      'hours': {'from': 1, 'to': 7},
-    });
+    expect(sentTasks(agent).single['hours'], {'from': 1, 'to': 7});
     expect(find.textContaining('окно можно закрыть'), findsOneWidget);
+  });
+
+  testWidgets('часы проверки — общие для всех задач', (tester) async {
+    final agent = FakeProcess(status: agentStatus());
+    await openBackup(tester, agent);
+    await tester.tap(find.text('Проверять только в заданные часы'));
+    await tester.pumpAndSettle();
+    expect(agent.last('settings'), {
+      'verifyHours': {'from': 22, 'to': 7},
+    });
+    agent.update(
+      status: agentStatus(
+        settings: {
+          'verifyHours': {'from': 22, 'to': 7},
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('22:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1:00').last);
+    await tester.pumpAndSettle();
+    expect(agent.last('settings'), {
+      'verifyHours': {'from': 1, 'to': 7},
+    });
   });
 
   testWidgets('хранение снимков: изменить, хранить все', (tester) async {
@@ -257,39 +298,50 @@ void main() {
     expect(agent.calls.where((c) => c.$1 == 'history').length, before + 1);
   });
 
-  testWidgets('запуск бэкапа: всех папок и отдельной', (tester) async {
-    final agent = FakeProcess(
-      status: agentStatus(
-        settings: {
-          'paths': ['/home/user/Документы', '/home/user/Фото'],
-        },
-      ),
-    );
+  testWidgets('запуск бэкапа: всех задач и отдельной задачи', (tester) async {
+    final tasks = [
+      {
+        'id': 'docs',
+        'name': 'Документы',
+        'paths': ['/home/user/Документы'],
+        'intervalMinutes': 1440,
+        'enabled': true,
+      },
+      {
+        'id': 'photo',
+        'name': 'Фото',
+        'paths': ['/home/user/Фото'],
+        'intervalMinutes': 1440,
+        'enabled': true,
+      },
+    ];
+    final agent = FakeProcess(status: agentStatus(settings: {'tasks': tasks}));
     await openBackup(tester, agent);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Сделать бэкап сейчас'));
     await tester.pump();
     expect(agent.last('backup'), isEmpty);
 
-    await tester.tap(find.byTooltip('Сделать бэкап этой папки').first);
+    await tester.tap(find.text('Документы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Запустить задачу'));
     await tester.pump();
-    expect(agent.last('backup'), {
-      'paths': ['/home/user/Документы'],
-    });
-    await tester.tap(find.byTooltip('Сделать бэкап этой папки').last);
+    expect(agent.last('backup'), {'taskId': 'docs'});
+
+    await tester.tap(find.text('Фото'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Запустить задачу').last,
+    );
     await tester.pump();
-    expect(agent.last('backup'), {
-      'paths': ['/home/user/Фото'],
-    });
+    expect(agent.last('backup'), {'taskId': 'photo'});
 
     // Идёт задание — запускать нечего.
     agent.update(
       status: agentStatus(
         status: 'working',
         job: {'kind': 'verify', 'trigger': 'manual', 'progress': {}},
-        settings: {
-          'paths': ['/home/user/Документы'],
-        },
+        settings: {'tasks': tasks},
       ),
     );
     await tester.pump();
@@ -299,11 +351,8 @@ void main() {
     expect(start.onPressed, isNull);
     expect(
       tester
-          .widget<IconButton>(
-            find.ancestor(
-              of: find.byTooltip('Сделать бэкап этой папки'),
-              matching: find.byType(IconButton),
-            ),
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Запустить задачу').first,
           )
           .onPressed,
       isNull,
@@ -311,11 +360,49 @@ void main() {
 
     // Пауза: задание остановлено, но с этого экрана его видно и можно
     // продолжить.
-    agent.update(status: agentStatus(status: 'paused'));
+    agent.update(
+      status: agentStatus(status: 'paused', settings: {'tasks': tasks}),
+    );
     await tester.pump();
     await tester.tap(find.widgetWithText(OutlinedButton, 'Продолжить'));
     await tester.pump();
     expect(agent.last('resume'), isEmpty);
+  });
+
+  testWidgets('задачи: добавить, переименовать, удалить', (tester) async {
+    final agent = FakeProcess(status: agentStatus());
+    agent.answer = (method, params) async {
+      if (method == 'settings' && params['tasks'] is List<Object?>) {
+        agent.update(status: agentStatus(settings: {'tasks': params['tasks']}));
+      }
+      return const {};
+    };
+    await openBackup(tester, agent);
+    expect(find.text('Бэкап 1'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Добавить задачу'));
+    await tester.pumpAndSettle();
+    expect(sentTasks(agent), hasLength(2));
+    expect(find.text('Бэкап 2'), findsOneWidget);
+
+    // Переименовать вторую задачу.
+    await tester.tap(find.text('Бэкап 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Переименовать'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Фото');
+    await tester.tap(find.widgetWithText(FilledButton, 'Переименовать'));
+    await tester.pumpAndSettle();
+    expect(sentTasks(agent).last['name'], 'Фото');
+    expect(find.text('Фото'), findsWidgets);
+
+    // Удалить её: задача уходит, остаётся первая.
+    await tester.tap(find.widgetWithText(TextButton, 'Удалить задачу').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Удалить задачу'));
+    await tester.pumpAndSettle();
+    expect(sentTasks(agent), hasLength(1));
+    expect(find.text('Бэкап 2'), findsNothing);
   });
 
   testWidgets('прогресс: полоса по сделанному, а не по обходу', (tester) async {

@@ -169,6 +169,71 @@ class AppLocalizationsRu extends AppLocalizations {
       'Сохранить ключ в системе не удалось — пароль понадобится после перезапуска.';
 
   @override
+  String get backupTasks => 'Задачи бэкапа';
+
+  @override
+  String get backupTasksHint =>
+      'У каждой задачи свои папки и своё расписание. Задач может быть сколько угодно.';
+
+  @override
+  String get addBackupTask => 'Добавить задачу';
+
+  @override
+  String backupTaskName(int number) {
+    return 'Бэкап $number';
+  }
+
+  @override
+  String get backupTaskEnabled => 'Задача включена';
+
+  @override
+  String get backupTaskNoPaths =>
+      'Папки не выбраны — по расписанию задача не запускается.';
+
+  @override
+  String get backupTaskNoPathsShort => 'папки не выбраны';
+
+  @override
+  String get backupTaskNext => 'Следующий запуск';
+
+  @override
+  String get backupTaskLast => 'Последний бэкап';
+
+  @override
+  String get backupTaskNever => 'ещё не было';
+
+  @override
+  String get backupTaskRun => 'Запустить задачу';
+
+  @override
+  String get backupTaskRename => 'Переименовать';
+
+  @override
+  String get backupTaskNameHint => 'Название задачи';
+
+  @override
+  String get backupTaskRemove => 'Удалить задачу';
+
+  @override
+  String backupTaskRemoveConfirm(String name) {
+    return 'Задача «$name» будет удалена, снимки останутся в истории. Удалить?';
+  }
+
+  @override
+  String backupTaskRunning(String name) {
+    return 'Задача «$name»';
+  }
+
+  @override
+  String get backupExcludes => 'Исключения';
+
+  @override
+  String get backupExcludesHint => 'Действуют для всех задач.';
+
+  @override
+  String get verifyHours => 'Проверять только в заданные часы';
+
+  @override
   String get backupFolders => 'Папки для бэкапа';
 
   @override
@@ -1260,7 +1325,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get scheduleNote =>
-      'Бэкап по расписанию делает фоновый агент — окно можно закрыть.';
+      'Бэкап по расписанию делает фоновый агент — окно можно закрыть. Проверка общая для всех задач.';
 
   @override
   String get retention => 'Хранение снимков';

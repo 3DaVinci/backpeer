@@ -13,7 +13,7 @@ dependencies:
   # chmod через libc для прав файла ключей (задача 1.2.5).
   ffi: ^2.1.0
   fixnum: ^1.1.1
-  hashlib: ^2.4.2
+  hashlib: ^4.0.0
   # @immutable для типов-значений (ChunkId).
   meta: ^1.16.0
   # Tree, Node, Snapshot, Index из manifest.proto (задача 1.5.2).

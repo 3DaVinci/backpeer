@@ -1,3 +1,7 @@
+## 0.0.11
+
+ - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.
+
 ## 0.0.11-dev.2
 
  - **FEAT**(agent,app): задачи бэкапа с папками и расписанием.

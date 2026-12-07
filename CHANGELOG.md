@@ -15,6 +15,36 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - There are no other changes in this release.
+
+Packages graduated to a stable release (see pre-releases prior to the stable version for changelog entries):
+
+ - `admin` - `v0.0.11`
+ - `agent` - `v0.0.11`
+ - `app` - `v0.0.11`
+ - `bench` - `v0.0.11`
+ - `cli` - `v0.0.11`
+ - `coordinator` - `v0.0.11`
+ - `core` - `v0.0.11`
+ - `daemon_kit` - `v0.0.11`
+ - `node` - `v0.0.11`
+ - `protocol` - `v0.0.11`
+ - `relay` - `v0.0.11`
+ - `support` - `v0.0.11`
+ - `test_vectors` - `v0.0.11`
+
+## 2026-12-07
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`agent` - `v0.0.11-dev.2`](#agent---v0011-dev2)
  - [`app` - `v0.0.11-dev.2`](#app---v0011-dev2)
 

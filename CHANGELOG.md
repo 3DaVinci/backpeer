@@ -15,6 +15,48 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - [`agent` - `v0.0.11-dev.2`](#agent---v0011-dev2)
+ - [`app` - `v0.0.11-dev.2`](#app---v0011-dev2)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `admin` - `v0.0.11-dev.2`
+ - `bench` - `v0.0.11-dev.2`
+ - `cli` - `v0.0.11-dev.2`
+ - `coordinator` - `v0.0.11-dev.2`
+ - `core` - `v0.0.11-dev.2`
+ - `daemon_kit` - `v0.0.11-dev.2`
+ - `node` - `v0.0.11-dev.2`
+ - `protocol` - `v0.0.11-dev.2`
+ - `relay` - `v0.0.11-dev.2`
+ - `support` - `v0.0.11-dev.2`
+ - `test_vectors` - `v0.0.11-dev.2`
+
+---
+
+#### `agent` - `v0.0.11-dev.2`
+
+ - **FEAT**(agent,app): задачи бэкапа с папками и расписанием.
+
+#### `app` - `v0.0.11-dev.2`
+
+ - **FEAT**(agent,app): задачи бэкапа с папками и расписанием.
+
+
+## 2026-12-07
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`agent` - `v0.0.11-dev.1`](#agent---v0011-dev1)
  - [`app` - `v0.0.11-dev.1`](#app---v0011-dev1)
  - [`coordinator` - `v0.0.11-dev.1`](#coordinator---v0011-dev1)

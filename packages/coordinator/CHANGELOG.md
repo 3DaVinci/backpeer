@@ -1,3 +1,7 @@
+## 0.0.11-dev.2
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 0.0.11-dev.1
 
  - **FEAT**(agent,app): выход из роли хранителя из приложения.

@@ -1,3 +1,7 @@
+## 0.0.12-dev.0
+
+ - **FIX**(app): настоящие кавычки в /LOG= установщика Windows.
+
 ## 0.0.11
 
  - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.

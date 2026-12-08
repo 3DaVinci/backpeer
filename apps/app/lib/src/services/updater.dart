@@ -358,16 +358,25 @@ try {
   } else {
     Write-Log 'приложение завершилось, запускаем установщик'
     # /LOG= в кавычках: в пути может быть пробел (имя пользователя Windows).
+    # Кавычки здесь настоящие: в одинарных строках PowerShell обратная
+    # кавычка не экранирует, и с ней Inno Setup не может открыть журнал,
+    # завершается с кодом 1 и не ставит обновление (07.12.2026).
     $arguments = @(
       '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-',
-      ('/LOG=`"' + $setupLog + '`"'))
+      ('/LOG="' + $setupLog + '"'))
     $process = Start-Process -FilePath $installer -PassThru -Wait -ArgumentList $arguments
     $code = $process.ExitCode
     Write-Log ('установщик завершился с кодом ' + $code + ', журнал: ' + $setupLog)
     if ($code -eq 0) {
       Write-Result $true 'done' 'обновление установлено'
     } else {
-      Write-Result $false 'installer' ('установщик Windows завершился с кодом ' + $code)
+      $message = 'установщик Windows завершился с кодом ' + $code
+      # 1 — Setup failed to initialize: обычно не открылся журнал (/LOG=)
+      # или установщик не смог запуститься. Поясняем это в «Настройках».
+      if ($code -eq 1) {
+        $message = $message + ': установщик не смог запуститься'
+      }
+      Write-Result $false 'installer' $message
     }
   }
 } catch {
@@ -380,6 +389,14 @@ if ($code -eq 0) {
   Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 } else {
   Write-Log ('установщик оставлен для разбора: ' + $installer)
+  # Хвост журнала установщика — в общий журнал: иначе для разбора нужно
+  # лезть во временную папку, а её легко потерять.
+  if (Test-Path -LiteralPath $setupLog) {
+    try {
+      Get-Content -LiteralPath $setupLog -Tail 25 |
+        ForEach-Object { Write-Log ('setup: ' + $_) }
+    } catch { }
+  }
 }
 try {
   Start-Process -FilePath $app

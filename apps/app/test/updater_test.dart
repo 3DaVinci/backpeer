@@ -175,8 +175,15 @@ void main() {
     expect(script, isNot(contains('Wait-Process')));
     expect(script, contains(r"'C:\Temp\setup''s.exe'"));
     expect(script, contains('/VERYSILENT'));
-    // /LOG= в кавычках: в пути может быть пробел.
-    expect(script, contains(r"""('/LOG=`"' + $setupLog + '`"')"""));
+    // /LOG= в кавычках: в пути может быть пробел. Кавычки — настоящие:
+    // обратная кавычка в одинарной строке PowerShell остаётся символом, и
+    // Inno Setup не открывает такой журнал (падает с кодом 1, 07.12.2026).
+    expect(script, contains(r"""('/LOG="' + $setupLog + '"')"""));
+    expect(script, isNot(contains("'/LOG=`\"'")));
+    // Хвост журнала установщика попадает в общий журнал.
+    expect(script, contains(r'Get-Content -LiteralPath $setupLog -Tail'));
+    // Код 1 объясняется человеку, а не показывается голым числом.
+    expect(script, contains('установщик не смог запуститься'));
     // Код возврата установщика проверяется, а не игнорируется.
     expect(script, contains('-PassThru'));
     expect(script, contains(r'$process.ExitCode'));

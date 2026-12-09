@@ -238,6 +238,8 @@ jobs:
           dart run tool/updates/release.dart \
             --files release/files --tag "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --channel beta
+      - name: Export coordinator migrations
+        run: dart run packages/coordinator/tool/export_migrations.dart > release/files/coordinator-migrations.json
       - name: Публикация
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

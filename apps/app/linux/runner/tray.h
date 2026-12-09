@@ -10,7 +10,9 @@
 //
 // Канал `fs/tray` (FlStandardMethodCodec):
 // - Dart → натив: `available` → bool (значок показан и его есть кому
-//   отобразить); `setMenu` {status, items: [{id, label, enabled}]};
+//   отобразить); `update` {icon, title, label, items} — картинка
+//   состояния, подсказка окна, подпись рядом со значком в панели (Ubuntu
+//   GNOME, XAyatanaLabel) и меню: [{id, label, enabled}];
 // - натив → Dart: `action` с id пункта (кроме `open` и `quit`, которые
 //   натив выполняет сам: показать окно, выйти из приложения).
 

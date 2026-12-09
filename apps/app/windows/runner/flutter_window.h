@@ -6,13 +6,14 @@
 
 #include <memory>
 
+#include "tray.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  FlutterWindow(const flutter::DartProject& project, bool hidden);
   virtual ~FlutterWindow();
 
  protected:
@@ -28,6 +29,12 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Значок в трее (задача 5.6.2).
+  std::unique_ptr<Tray> tray_;
+
+  // Запуск при входе: окно не показывать, только значок.
+  bool hidden_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -1915,7 +1915,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get trayOpen => 'Открыть окно';
 
   @override
-  String get trayQuit => 'Закрыть значок';
+  String get trayQuit => 'Завершить приложение';
+
+  @override
+  String get trayKeeperOff => 'Хранитель: выключен';
 
   @override
   String get backgroundTitle => 'Фоновая работа';

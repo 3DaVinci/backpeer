@@ -126,6 +126,9 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 # Значки трея и окна (runner/tray.cc, my_application.cc ищут их в
 # data/icons).
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icons/backpeer-tray.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/icons/backpeer-tray-active.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/icons/backpeer-tray-attention.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/icons/backpeer-tray-paused.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/icons/backpeer-256.png"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/icons" COMPONENT Runtime)
 

@@ -151,17 +151,26 @@ Widget testApp(
   ),
 );
 
-/// Значок в трее для тестов: последнее меню и команды от теста.
+/// Значок в трее для тестов: последнее состояние и команды от теста.
 final class FakeTray implements TrayHost {
   new({this.isAvailable = true});
 
   bool isAvailable;
-  String? status;
-  List<TrayItem> items = const [];
+  TrayState? state;
   int menus = 0;
   final _actions = StreamController<String>.broadcast();
 
   void tap(String id) => _actions.add(id);
+
+  List<TrayItem> get items => state?.items ?? const [];
+
+  /// Первая строка состояния — строка агента.
+  String? get status {
+    for (final item in items) {
+      if (item.id.startsWith('status-')) return item.label;
+    }
+    return null;
+  }
 
   TrayItem item(String id) => items.firstWhere((i) => i.id == id);
 
@@ -172,9 +181,8 @@ final class FakeTray implements TrayHost {
   Future<bool> available() async => isAvailable;
 
   @override
-  Future<void> setMenu(String status, List<TrayItem> items) async {
-    this.status = status;
-    this.items = items;
+  Future<void> update(TrayState state) async {
+    this.state = state;
     menus++;
   }
 }

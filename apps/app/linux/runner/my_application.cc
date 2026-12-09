@@ -26,10 +26,17 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 }
 
 // Закрытие окна при значке в трее только прячет окно: работа идёт в
-// фоновых процессах, а значок остаётся (задача 5.6.2).
+// фоновых процессах, а значок остаётся (задача 5.6.2). Без значка
+// приложение завершается — но явно: значок держит приложение, пока окно
+// спрятано.
 static gboolean delete_event_cb(GtkWidget* window, GdkEvent* event,
                                 MyApplication* self) {
-  if (!tray_available(self->tray)) return FALSE;
+  if (!tray_available(self->tray)) {
+    g_debug("tray: значок недоступен, закрытие окна завершает приложение");
+    g_application_quit(G_APPLICATION(self));
+    return TRUE;
+  }
+  g_debug("tray: окно спрятано, значок остался");
   gtk_widget_hide(window);
   return TRUE;
 }
@@ -47,6 +54,11 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   self->window = window;
+  // Обработчик закрытия — до `FlView`: движок Flutter при реализации
+  // подключает свой `delete-event` (`fl_view.cc`), который просит приложение
+  // выйти и останавливает сигнал. Наш обработчик должен идти первым, иначе
+  // окно нельзя спрятать в трей.
+  g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), self);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -108,13 +120,10 @@ static void my_application_activate(GApplication* application) {
 
   self->tray = tray_new(GTK_APPLICATION(application), window);
   tray_attach(self->tray, view);
-  g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), self);
-  if (self->hidden && tray_available(self->tray)) {
-    // Окна нет, а приложение должно жить ради значка.
-    g_application_hold(application);
-  } else if (self->hidden) {
+  if (self->hidden && !tray_available(self->tray)) {
     // Показать значок некому — при входе ничего не нужно: фоновые
-    // процессы работают службами ОС.
+    // процессы работают службами ОС. Значок, если он есть, уже держит
+    // приложение (`tray_new`).
     g_application_quit(application);
   }
 

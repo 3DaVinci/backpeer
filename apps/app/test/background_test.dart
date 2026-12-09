@@ -3,6 +3,7 @@
 
 import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/process_link.dart';
+import 'package:app/src/ui/tray_binding.dart' show trafficRate;
 import 'package:daemon_kit/daemon_kit.dart' show ServiceState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +31,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tray.status, 'Агент бэкапа: Ждёт расписания');
+    expect(tray.item('status-node').label, 'Служба хранителя: работает');
+    expect(tray.state?.icon, 'backpeer-tray');
+    expect(tray.state?.label, isEmpty);
     expect(tray.items.map((i) => i.id), [
+      'status-agent',
+      'status-node',
+      '-',
       'backup',
       'pause',
       '-',
@@ -38,14 +45,31 @@ void main() {
       'quit',
     ]);
     expect(tray.item('backup').enabled, isTrue);
+    expect(tray.item('status-agent').enabled, isFalse);
 
     tray.tap('backup');
     await tester.pumpAndSettle();
     expect(agent.calls.last.$1, 'backup');
 
-    agent.update(status: agentStatus(status: 'working'));
+    agent.update(
+      status: agentStatus(
+        status: 'working',
+        job: {
+          'kind': 'backup',
+          'progress': {
+            'stage': 'storing',
+            'bytesPerSecond': 2 << 20,
+            'doneBytes': 2 << 20,
+            'totalBytes': 8 << 20,
+          },
+        },
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(tray.status, 'Агент бэкапа: Работает');
+    expect(tray.status, 'Агент бэкапа: Работает · передача 2,0 МиБ/с');
+    expect(tray.state?.icon, 'backpeer-tray-active');
+    expect(tray.state?.label, '2,0 МиБ/с');
+    expect(tray.state?.title, contains('Агент бэкапа: Работает'));
     expect(tray.item('backup').enabled, isFalse);
 
     tray.tap('pause');
@@ -54,6 +78,8 @@ void main() {
     agent.update(status: agentStatus(status: 'paused'));
     await tester.pumpAndSettle();
     expect(tray.item('resume').label, 'Продолжить');
+    expect(tray.state?.icon, 'backpeer-tray-paused');
+    expect(tray.state?.label, 'II');
     tray.tap('resume');
     await tester.pumpAndSettle();
     expect(agent.calls.last.$1, 'resume');
@@ -67,6 +93,8 @@ void main() {
     agent.update(state: LinkState.unavailable);
     await tester.pumpAndSettle();
     expect(tray.status, 'Агент бэкапа не запущен');
+    expect(tray.state?.icon, 'backpeer-tray-attention');
+    expect(tray.state?.label, '!');
     expect(tray.item('resume').enabled, isFalse);
     expect(tray.item('open').enabled, isTrue);
   });
@@ -83,6 +111,27 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tray.menus, 0);
+  });
+
+  testWidgets('значок появился позже — меню задаётся', (tester) async {
+    final tray = FakeTray(isAvailable: false);
+    await tester.pumpWidget(
+      testApp(
+        FakeProcess(status: agentStatus()),
+        FakeProcess(status: nodeStatus()),
+        preferences: Preferences()..locale = const Locale('ru'),
+        tray: tray,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tray.menus, 0);
+
+    // Хост значков запустился позже (расширение панели, канал macOS).
+    tray.isAvailable = true;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(tray.menus, greaterThan(0));
+    expect(tray.status, 'Агент бэкапа: Ждёт расписания');
   });
 
   Future<void> openSettings(
@@ -222,6 +271,44 @@ void main() {
     expect(find.textContaining('запускать вручную'), findsOneWidget);
     expect(find.textContaining('расширение AppIndicator'), findsOneWidget);
     expect(find.byKey(const ValueKey('tray-at-login')), findsNothing);
+  });
+
+  testWidgets('значок: хранитель выключен, работает и пропал', (tester) async {
+    final node = FakeProcess(state: LinkState.unavailable);
+    final tray = FakeTray();
+    await tester.pumpWidget(
+      testApp(
+        FakeProcess(status: agentStatus()),
+        node,
+        preferences: Preferences()..locale = const Locale('ru'),
+        tray: tray,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tray.item('status-node').label, 'Хранитель: выключен');
+    expect(tray.state?.icon, 'backpeer-tray');
+
+    node.update(state: LinkState.connected, status: nodeStatus());
+    await tester.pumpAndSettle();
+    expect(tray.item('status-node').label, 'Служба хранителя: работает');
+    expect(tray.state?.icon, 'backpeer-tray');
+
+    node.update(status: {...nodeStatus(), 'activeTransfers': 2});
+    await tester.pumpAndSettle();
+    expect(tray.state?.icon, 'backpeer-tray-active');
+
+    node.update(state: LinkState.unavailable);
+    await tester.pumpAndSettle();
+    expect(tray.item('status-node').label, 'Служба хранителя не запущен');
+    expect(tray.state?.icon, 'backpeer-tray');
+  });
+
+  test('скорость обмена по счётчикам: рост, сброс и перезапуск', () {
+    expect(trafficRate(1000, 4000, const Duration(seconds: 2)), 1500);
+    expect(trafficRate(4000, 4000, const Duration(seconds: 2)), 0);
+    // Счётчики сброшены перезапуском службы — скорости нет, а не отрицательная.
+    expect(trafficRate(4000, 1000, const Duration(seconds: 2)), 0);
+    expect(trafficRate(1000, 4000, Duration.zero), 0);
   });
 
   testWidgets('хранитель без входа не разрешён — команда для '

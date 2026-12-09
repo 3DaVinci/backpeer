@@ -12,10 +12,25 @@ typedef void (*IndicatorSetStatus)(void* indicator, int status);
 typedef void (*IndicatorSetMenu)(void* indicator, GtkMenu* menu);
 typedef void (*IndicatorSetThemePath)(void* indicator, const gchar* path);
 typedef void (*IndicatorSetTitle)(void* indicator, const gchar* title);
+typedef void (*IndicatorSetLabel)(void* indicator, const gchar* label,
+                                  const gchar* guide);
+typedef void (*IndicatorSetIconFull)(void* indicator, const gchar* icon_name,
+                                     const gchar* icon_desc);
 
 // APP_INDICATOR_CATEGORY_APPLICATION_STATUS, APP_INDICATOR_STATUS_ACTIVE.
 static const int kCategoryApplicationStatus = 0;
 static const int kStatusActive = 1;
+
+// Пункт меню в том виде, в каком его прислал Dart: по нему решается,
+// пересобирать меню или только поменять подписи (скорость обмена меняется
+// каждые пару секунд, а пересборка меню закрывает открытое меню).
+typedef struct {
+  gchar* id;
+  gchar* label;
+  gboolean enabled;
+  gboolean separator;
+  GtkWidget* widget;
+} TrayEntry;
 
 struct _Tray {
   GtkApplication* app;
@@ -23,9 +38,22 @@ struct _Tray {
   void* library;
   void* indicator;
   IndicatorSetMenu set_menu;
+  IndicatorSetTitle set_title;
+  IndicatorSetLabel set_label;
+  IndicatorSetIconFull set_icon;
   GtkWidget* menu;
+  GPtrArray* entries;
   FlMethodChannel* channel;
-  gboolean watcher;
+  gchar* icon;
+  gchar* title;
+  gchar* label_text;
+  // Хост значков StatusNotifierWatcher был в сеансе хотя бы раз. Нужен,
+  // потому что при входе в систему приложение может запуститься раньше
+  // расширения панели, а потом значок появится.
+  gboolean seen_watcher;
+  // Держим приложение, пока есть значок: закрытие окна не должно
+  // завершать процесс, пока окно прячется в трей.
+  gboolean held;
 };
 
 // Папка значков рядом с программой: <бандл>/data/icons.
@@ -41,13 +69,21 @@ static gboolean has_watcher() {
   g_autoptr(GError) error = nullptr;
   g_autoptr(GDBusConnection) bus =
       g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-  if (bus == nullptr) return FALSE;
+  if (bus == nullptr) {
+    g_debug("tray: нет сеансовой шины: %s",
+            error != nullptr ? error->message : "неизвестно");
+    return FALSE;
+  }
   g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
       bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
       "org.freedesktop.DBus", "NameHasOwner",
       g_variant_new("(s)", "org.kde.StatusNotifierWatcher"),
       G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, &error);
-  if (reply == nullptr) return FALSE;
+  if (reply == nullptr) {
+    g_debug("tray: NameHasOwner не ответил: %s",
+            error != nullptr ? error->message : "неизвестно");
+    return FALSE;
+  }
   gboolean owned = FALSE;
   g_variant_get(reply, "(b)", &owned);
   return owned;
@@ -77,6 +113,23 @@ static void on_item(GtkMenuItem* item, gpointer user_data) {
   }
 }
 
+static void entry_free(gpointer data) {
+  TrayEntry* entry = static_cast<TrayEntry*>(data);
+  g_free(entry->id);
+  g_free(entry->label);
+  g_free(entry);
+}
+
+static TrayEntry* entry_new(const gchar* id, const gchar* label,
+                            gboolean enabled, gboolean separator) {
+  TrayEntry* entry = g_new0(TrayEntry, 1);
+  entry->id = g_strdup(id);
+  entry->label = g_strdup(label);
+  entry->enabled = enabled;
+  entry->separator = separator;
+  return entry;
+}
+
 static GtkWidget* add_item(Tray* tray, GtkWidget* menu, const gchar* id,
                            const gchar* label, gboolean enabled) {
   GtkWidget* item = gtk_menu_item_new_with_label(label);
@@ -88,16 +141,21 @@ static GtkWidget* add_item(Tray* tray, GtkWidget* menu, const gchar* id,
   return item;
 }
 
-// Меню целиком заменяется новым: так проще, чем менять пункты на месте.
-static void set_menu(Tray* tray, FlValue* args) {
-  if (tray->indicator == nullptr) return;
-  GtkWidget* menu = gtk_menu_new();
+static GtkWidget* add_separator(GtkWidget* menu) {
+  GtkWidget* separator = gtk_separator_menu_item_new();
+  gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
+  gtk_widget_show(separator);
+  return separator;
+}
+
+// Пункты из состояния Dart: строки состояния (`status`) и пункты меню.
+static GPtrArray* parse_entries(FlValue* args) {
+  GPtrArray* entries = g_ptr_array_new_with_free_func(entry_free);
   FlValue* status = fl_value_lookup_string(args, "status");
   if (status != nullptr && fl_value_get_type(status) == FL_VALUE_TYPE_STRING) {
-    add_item(tray, menu, "status", fl_value_get_string(status), FALSE);
-    GtkWidget* separator = gtk_separator_menu_item_new();
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
-    gtk_widget_show(separator);
+    g_ptr_array_add(entries, entry_new("status", fl_value_get_string(status),
+                                       FALSE, FALSE));
+    g_ptr_array_add(entries, entry_new("-", "", TRUE, TRUE));
   }
   FlValue* items = fl_value_lookup_string(args, "items");
   if (items != nullptr && fl_value_get_type(items) == FL_VALUE_TYPE_LIST) {
@@ -107,20 +165,125 @@ static void set_menu(Tray* tray, FlValue* args) {
       FlValue* label = fl_value_lookup_string(entry, "label");
       FlValue* enabled = fl_value_lookup_string(entry, "enabled");
       if (id == nullptr || label == nullptr) continue;
-      if (g_strcmp0(fl_value_get_string(id), "-") == 0) {
-        GtkWidget* separator = gtk_separator_menu_item_new();
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
-        gtk_widget_show(separator);
+      if (fl_value_get_type(id) != FL_VALUE_TYPE_STRING ||
+          fl_value_get_type(label) != FL_VALUE_TYPE_STRING) {
         continue;
       }
-      add_item(tray, menu, fl_value_get_string(id),
-               fl_value_get_string(label),
-               enabled == nullptr || fl_value_get_bool(enabled));
+      const gchar* text = fl_value_get_string(id);
+      if (g_strcmp0(text, "-") == 0) {
+        g_ptr_array_add(entries, entry_new("-", "", TRUE, TRUE));
+        continue;
+      }
+      g_ptr_array_add(entries,
+                      entry_new(text, fl_value_get_string(label),
+                                enabled == nullptr ||
+                                    fl_value_get_type(enabled) !=
+                                        FL_VALUE_TYPE_BOOL ||
+                                    fl_value_get_bool(enabled),
+                                FALSE));
+    }
+  }
+  return entries;
+}
+
+// Совпадает ли состав меню: тогда можно поменять только подписи и не
+// трогать dbusmenu (пересборка закрывает открытое меню).
+static gboolean same_structure(GPtrArray* current, GPtrArray* next) {
+  if (current == nullptr || current->len != next->len) return FALSE;
+  for (guint i = 0; i < next->len; i++) {
+    TrayEntry* a = static_cast<TrayEntry*>(g_ptr_array_index(current, i));
+    TrayEntry* b = static_cast<TrayEntry*>(g_ptr_array_index(next, i));
+    if (a->separator != b->separator || a->enabled != b->enabled ||
+        g_strcmp0(a->id, b->id) != 0) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+// Меняет подписи на месте: скорость обмена обновляется, а меню остаётся
+// прежним.
+static void update_labels(Tray* tray, GPtrArray* next) {
+  for (guint i = 0; i < next->len; i++) {
+    TrayEntry* entry = static_cast<TrayEntry*>(g_ptr_array_index(next, i));
+    if (entry->separator) continue;
+    TrayEntry* current =
+        static_cast<TrayEntry*>(g_ptr_array_index(tray->entries, i));
+    if (g_strcmp0(current->label, entry->label) == 0) continue;
+    gtk_menu_item_set_label(GTK_MENU_ITEM(current->widget), entry->label);
+    g_free(current->label);
+    current->label = g_strdup(entry->label);
+  }
+}
+
+// Меню целиком заменяется новым: так проще, чем менять пункты на месте.
+static void rebuild_menu(Tray* tray, GPtrArray* entries) {
+  GtkWidget* menu = gtk_menu_new();
+  for (guint i = 0; i < entries->len; i++) {
+    TrayEntry* entry = static_cast<TrayEntry*>(g_ptr_array_index(entries, i));
+    if (entry->separator) {
+      entry->widget = add_separator(menu);
+    } else {
+      entry->widget =
+          add_item(tray, menu, entry->id, entry->label, entry->enabled);
     }
   }
   // Меню забирает индикатор (ref_sink), прежнее он отпускает сам.
   tray->set_menu(tray->indicator, GTK_MENU(menu));
   tray->menu = menu;
+  if (tray->entries != nullptr) g_ptr_array_free(tray->entries, TRUE);
+  tray->entries = entries;
+}
+
+static void set_icon(Tray* tray, const gchar* icon) {
+  if (tray->indicator == nullptr || tray->set_icon == nullptr) return;
+  if (icon == nullptr || icon[0] == '\0') return;
+  if (g_strcmp0(tray->icon, icon) == 0) return;
+  g_free(tray->icon);
+  tray->icon = g_strdup(icon);
+  tray->set_icon(tray->indicator, icon, nullptr);
+}
+
+static void set_title(Tray* tray, const gchar* title) {
+  if (tray->indicator == nullptr || tray->set_title == nullptr) return;
+  if (title == nullptr || g_strcmp0(tray->title, title) == 0) return;
+  g_free(tray->title);
+  tray->title = g_strdup(title);
+  tray->set_title(tray->indicator, title);
+}
+
+static void set_label(Tray* tray, const gchar* label) {
+  if (tray->indicator == nullptr || tray->set_label == nullptr) return;
+  const gchar* text = label == nullptr ? "" : label;
+  if (g_strcmp0(tray->label_text, text) == 0) return;
+  g_free(tray->label_text);
+  tray->label_text = g_strdup(text);
+  tray->set_label(tray->indicator, text, "");
+}
+
+// Состояние значка: подсказка, картинка, подпись рядом со значком (Ubuntu
+// GNOME показывает её в панели) и меню.
+static void set_state(Tray* tray, FlValue* args) {
+  if (tray->indicator == nullptr) return;
+  FlValue* icon = fl_value_lookup_string(args, "icon");
+  if (icon != nullptr && fl_value_get_type(icon) == FL_VALUE_TYPE_STRING) {
+    set_icon(tray, fl_value_get_string(icon));
+  }
+  FlValue* title = fl_value_lookup_string(args, "title");
+  if (title != nullptr && fl_value_get_type(title) == FL_VALUE_TYPE_STRING) {
+    set_title(tray, fl_value_get_string(title));
+  }
+  FlValue* label = fl_value_lookup_string(args, "label");
+  if (label != nullptr && fl_value_get_type(label) == FL_VALUE_TYPE_STRING) {
+    set_label(tray, fl_value_get_string(label));
+  }
+  GPtrArray* entries = parse_entries(args);
+  if (same_structure(tray->entries, entries)) {
+    update_labels(tray, entries);
+    g_ptr_array_free(entries, TRUE);
+  } else {
+    rebuild_menu(tray, entries);
+  }
 }
 
 static void on_call(FlMethodChannel* channel, FlMethodCall* call,
@@ -131,10 +294,10 @@ static void on_call(FlMethodChannel* channel, FlMethodCall* call,
   if (strcmp(method, "available") == 0) {
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(
         fl_value_new_bool(tray_available(tray))));
-  } else if (strcmp(method, "setMenu") == 0) {
+  } else if (strcmp(method, "update") == 0) {
     FlValue* args = fl_method_call_get_args(call);
     if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
-      set_menu(tray, args);
+      set_state(tray, args);
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
@@ -153,34 +316,53 @@ Tray* tray_new(GtkApplication* app, GtkWindow* window) {
     tray->library = dlopen(name, RTLD_LAZY | RTLD_LOCAL);
     if (tray->library != nullptr) break;
   }
-  if (tray->library == nullptr) return tray;
+  if (tray->library == nullptr) {
+    g_debug("tray: нет libayatana-appindicator3/libappindicator3");
+    return tray;
+  }
   auto create =
       reinterpret_cast<IndicatorNew>(dlsym(tray->library, "app_indicator_new"));
   auto set_status = reinterpret_cast<IndicatorSetStatus>(
       dlsym(tray->library, "app_indicator_set_status"));
   auto set_theme_path = reinterpret_cast<IndicatorSetThemePath>(
       dlsym(tray->library, "app_indicator_set_icon_theme_path"));
-  auto set_title = reinterpret_cast<IndicatorSetTitle>(
+  tray->set_title = reinterpret_cast<IndicatorSetTitle>(
       dlsym(tray->library, "app_indicator_set_title"));
+  tray->set_label = reinterpret_cast<IndicatorSetLabel>(
+      dlsym(tray->library, "app_indicator_set_label"));
+  tray->set_icon = reinterpret_cast<IndicatorSetIconFull>(
+      dlsym(tray->library, "app_indicator_set_icon_full"));
   tray->set_menu = reinterpret_cast<IndicatorSetMenu>(
       dlsym(tray->library, "app_indicator_set_menu"));
   if (create == nullptr || set_status == nullptr || tray->set_menu == nullptr) {
+    g_debug("tray: библиотека значков без нужных функций");
     return tray;
   }
   tray->indicator =
       create(APPLICATION_ID, "backpeer-tray", kCategoryApplicationStatus);
+  if (tray->indicator == nullptr) return tray;
   g_autofree gchar* icons = icon_dir();
   if (set_theme_path != nullptr && icons != nullptr) {
     set_theme_path(tray->indicator, icons);
   }
-  if (set_title != nullptr) set_title(tray->indicator, "Backpeer");
+  if (tray->set_title != nullptr) {
+    tray->set_title(tray->indicator, "Backpeer");
+  }
   set_status(tray->indicator, kStatusActive);
   // Пока Dart не прислал меню: без меню значок не показывается.
   GtkWidget* menu = gtk_menu_new();
   add_item(tray, menu, "open", "Backpeer", TRUE);
   tray->set_menu(tray->indicator, GTK_MENU(menu));
   tray->menu = menu;
-  tray->watcher = has_watcher();
+  tray->entries = nullptr;
+  tray->seen_watcher = has_watcher();
+  // Окно могут закрыть, а значок должен остаться: держим приложение, пока
+  // значок существует. Без хоста значков закрытие окна завершает
+  // приложение явно (`my_application.cc`).
+  g_application_hold(G_APPLICATION(app));
+  tray->held = TRUE;
+  g_debug("tray: создан, хост значков: %s",
+          tray->seen_watcher ? "есть" : "нет");
   return tray;
 }
 
@@ -194,13 +376,26 @@ void tray_attach(Tray* tray, FlView* view) {
 }
 
 gboolean tray_available(Tray* tray) {
-  return tray != nullptr && tray->indicator != nullptr && tray->watcher;
+  if (tray == nullptr || tray->indicator == nullptr) return FALSE;
+  // Хост значков мог появиться позже запуска приложения (расширение панели
+  // загружается после входа в систему). Спрашиваем каждый раз, а увидев
+  // один раз, считаем значок доступным и дальше.
+  if (!tray->seen_watcher && has_watcher()) tray->seen_watcher = TRUE;
+  return tray->seen_watcher;
 }
 
 void tray_free(Tray* tray) {
   if (tray == nullptr) return;
   g_clear_object(&tray->channel);
+  if (tray->entries != nullptr) g_ptr_array_free(tray->entries, TRUE);
+  g_free(tray->icon);
+  g_free(tray->title);
+  g_free(tray->label_text);
   if (tray->indicator != nullptr) g_object_unref(tray->indicator);
   // Библиотеку не выгружаем: на неё могут ссылаться типы GObject.
+  if (tray->held) {
+    g_application_release(G_APPLICATION(tray->app));
+    tray->held = FALSE;
+  }
   g_free(tray);
 }

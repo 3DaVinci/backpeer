@@ -1895,7 +1895,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trayOpen => 'Open window';
 
   @override
-  String get trayQuit => 'Close icon';
+  String get trayQuit => 'Quit app';
+
+  @override
+  String get trayKeeperOff => 'Keeper: off';
 
   @override
   String get backgroundTitle => 'Background work';

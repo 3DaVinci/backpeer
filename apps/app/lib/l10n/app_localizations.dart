@@ -3215,8 +3215,14 @@ abstract class AppLocalizations {
   /// No description provided for @trayQuit.
   ///
   /// In ru, this message translates to:
-  /// **'Закрыть значок'**
+  /// **'Завершить приложение'**
   String get trayQuit;
+
+  /// No description provided for @trayKeeperOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хранитель: выключен'**
+  String get trayKeeperOff;
 
   /// No description provided for @backgroundTitle.
   ///

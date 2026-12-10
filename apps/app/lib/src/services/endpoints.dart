@@ -4,10 +4,11 @@ import 'package:agent/agent.dart';
 import 'package:cli/cli.dart';
 import 'package:node/node.dart';
 
-/// Координатор для новой учётной записи по умолчанию: тестовый стенд на
-/// корпоративном Coolify (`docs/ops/coordinator.md`, раздел «Coolify») —
-/// до боевого координатора (задача 8.1). Пользователь может указать другой.
-const defaultCoordinator = 'https://backpeer-coordinator.app.tridavinci.org';
+/// Координатор для новой учётной записи по умолчанию — боевой
+/// (`https://api.backpeer.app/`, задача 8.1.1). Пользователь может указать
+/// другой, в том числе тестовый стенд на корпоративном Coolify
+/// (`docs/ops/coordinator.md`, раздел «Coolify»).
+const defaultCoordinator = 'https://api.backpeer.app';
 
 /// Где слушают фоновые процессы этого пользователя: агент бэкапа — в
 /// каталоге программы (`FS_HOME` или стандартный для ОС, как у CLI),

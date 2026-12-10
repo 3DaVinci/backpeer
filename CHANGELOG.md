@@ -3,6 +3,42 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-10
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`app` - `v0.0.12`](#app---v0012)
+
+Packages graduated to a stable release (see pre-releases prior to the stable version for changelog entries):
+
+ - `admin` - `v0.0.12`
+ - `agent` - `v0.0.12`
+ - `bench` - `v0.0.12`
+ - `cli` - `v0.0.12`
+ - `coordinator` - `v0.0.12`
+ - `core` - `v0.0.12`
+ - `daemon_kit` - `v0.0.12`
+ - `node` - `v0.0.12`
+ - `protocol` - `v0.0.12`
+ - `relay` - `v0.0.12`
+ - `support` - `v0.0.12`
+ - `test_vectors` - `v0.0.12`
+
+---
+
+#### `app` - `v0.0.12`
+
+ - **FEAT**(app): боевой координатор по умолчанию.
+
+
 ## 2026-12-09
 
 ### Changes

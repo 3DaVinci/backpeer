@@ -23,8 +23,15 @@ COPY packages ./packages
 # Приложению Flutter и замерам нужен Flutter SDK, узлу — нет.
 RUN sed -i '/apps\/app/d; /prototypes\/bench/d' pubspec.yaml \
  && dart pub get
-WORKDIR /src/packages/node
-RUN dart build cli -t bin/node.dart -o /out/node
+COPY tool/build_exe.dart tool/build_exe.dart
+ARG CI_COMMIT_SHORT_SHA=unknown
+ARG RELEASE_TAG
+RUN dart tool/build_exe.dart --node-only \
+ && mv build/bin/linux-*/node /out \
+ && if [ -n "$RELEASE_TAG" ]; then \
+      expected="node ${RELEASE_TAG#v} ($CI_COMMIT_SHORT_SHA)"; \
+      actual=$(/out/bundle/bin/node --version) && echo "$actual" && [ "$actual" = "$expected" ]; \
+    fi
 
 FROM debian:bookworm-slim
 # `ip` нужен стенду с NAT (задача 3.10.2): точка входа стенда ставит
@@ -36,7 +43,7 @@ RUN apt-get update \
 RUN groupadd --gid 10003 fs-node \
  && useradd --uid 10003 --gid 10003 --no-create-home --shell /usr/sbin/nologin fs-node \
  && install -d -o fs-node -g fs-node -m 0700 /var/lib/fs-node
-COPY --from=build /out/node/bundle /opt/fs/node
+COPY --from=build /out/bundle /opt/fs/node
 COPY packages/node/docker/entrypoint.sh /usr/local/bin/fs-node-entrypoint
 ENV PATH=/opt/fs/node/bin:$PATH \
     FS_NODE_DATA_DIR=/var/lib/fs-node \

@@ -28,9 +28,11 @@ import 'dart:typed_data';
 
 const programs = ['cli', 'node', 'agent'];
 
-void main(List<String> arguments) {
+void main(List<String> args) {
+  final arguments = List.of(args);
+  final nodeOnly = arguments.remove('--node-only');
   if (arguments.isNotEmpty && arguments.length != 2) {
-    stderr.writeln('Использование: build_exe.dart [<os> <arch>]');
+    stderr.writeln('Использование: build_exe.dart [--node-only] [<os> <arch>]');
     exit(2);
   }
   final hostOs = Platform.operatingSystem;
@@ -54,7 +56,7 @@ void main(List<String> arguments) {
         ),
   );
   try {
-    for (final program in programs) {
+    for (final program in nodeOnly ? const ['node'] : programs) {
       _build(program, os, arch, cross: cross, root: root);
       stdout.writeln('Собрано: $program ($version, $commit)');
     }

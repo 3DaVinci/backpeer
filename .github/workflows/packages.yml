@@ -67,11 +67,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Версия сборки узла
+        id: node_version
+        if: matrix.image == 'node'
+        shell: bash
+        run: |
+          {
+            echo 'args<<EOF'
+            echo "CI_COMMIT_SHORT_SHA=${GITHUB_SHA:0:8}"
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+              echo "RELEASE_TAG=$GITHUB_REF_NAME"
+            fi
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
       - name: Сборка образа
         uses: docker/build-push-action@v6
         with:
           context: .
           file: packages/${{ matrix.image }}/Dockerfile
+          build-args: ${{ steps.node_version.outputs.args }}
           platforms: ${{ matrix.platform }}
           # На тег — публикуем в GHCR, иначе только собираем и проверяем.
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}

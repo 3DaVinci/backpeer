@@ -1,3 +1,7 @@
+## 0.0.13-dev.1
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 0.0.13-dev.0
 
  - **FIX**(app): сборка Windows со значком в трее.

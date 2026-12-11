@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-11
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`node` - `v0.0.13-dev.1`](#node---v0013-dev1)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `admin` - `v0.0.13-dev.1`
+ - `agent` - `v0.0.13-dev.1`
+ - `app` - `v0.0.13-dev.1`
+ - `bench` - `v0.0.13-dev.1`
+ - `cli` - `v0.0.13-dev.1`
+ - `coordinator` - `v0.0.13-dev.1`
+ - `core` - `v0.0.13-dev.1`
+ - `daemon_kit` - `v0.0.13-dev.1`
+ - `protocol` - `v0.0.13-dev.1`
+ - `relay` - `v0.0.13-dev.1`
+ - `support` - `v0.0.13-dev.1`
+ - `test_vectors` - `v0.0.13-dev.1`
+
+---
+
+#### `node` - `v0.0.13-dev.1`
+
+ - **FIX**(node): embed and verify release version in Docker builds.
+
+
 ## 2026-12-10
 
 ### Changes

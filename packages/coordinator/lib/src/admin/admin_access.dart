@@ -4,7 +4,8 @@ import 'package:postgres/postgres.dart';
 /// Права роли администратора (задача 2.10.1; ADR-007): чтение метаданных,
 /// которые координатор и так видит, без KeyBundle, `auth_verifier`,
 /// сертификатов и блобов (модель угроз, К-2); изменение только полей
-/// блокировки, отзыва и исключения; журнал — только добавление.
+/// блокировки, отзыва и исключения; удаление учётной записи по запросу
+/// (8.10.3) — отдельное право `DELETE`; журнал — только добавление.
 ///
 /// Права выдаёт владелец схемы (роль координатора) после миграций:
 /// `coordinator migrate`, если роль существует. Создаёт роль оператор
@@ -59,7 +60,8 @@ abstract final class AdminAccess {
                           stored_at) ON objects TO $role''',
           'GRANT SELECT ON segments TO $role',
           '''
-            GRANT SELECT (account_id, segment_id, idx, node_id, stored)
+            GRANT SELECT (account_id, segment_id, idx, fragment_id, node_id, stored,
+                          damaged_at)
               ON fragments TO $role''',
           // Метрики relay и трафика (задача 3.8.3): объёмы без содержимого.
           'GRANT SELECT ON relay_usage, relay_reports, traffic_daily TO $role',
@@ -69,6 +71,25 @@ abstract final class AdminAccess {
           'GRANT SELECT ON repair_jobs, repair_targets TO $role',
           'GRANT SELECT, INSERT ON admin_audit TO $role',
           'GRANT USAGE ON SEQUENCE admin_audit_id_seq TO $role',
+          // Удаление учётной записи (8.10.3) — единственное право DELETE:
+          // без него нельзя убрать метаданные, блобы и узлы. Таблицы
+          // перечислены поимённо; журнал и ключи не входят.
+          '''
+            GRANT DELETE ON accounts, devices, objects, segments, fragments,
+                            nodes, node_uptime, audits, relay_usage,
+                            traffic_daily, credit_accounts, credit_ledger,
+                            node_pairings, repair_jobs, repair_targets,
+                            login_attempts
+              TO $role''',
+          // Для DELETE ... WHERE нужны SELECT на столбцы условия: иначе
+          // PostgreSQL требует их отдельно.
+          'GRANT SELECT (account_id) ON credit_accounts TO $role',
+          'GRANT SELECT (account_id) ON credit_ledger TO $role',
+          'GRANT SELECT (account_id, node_id) ON node_pairings TO $role',
+          'GRANT SELECT (login_hash) ON login_attempts TO $role',
+          'GRANT SELECT (node_id) ON node_uptime TO $role',
+          // Пересчёт живых фрагментов после удаления узла.
+          'GRANT UPDATE (live, state, repair_since) ON segments TO $role',
           // На случай прав, выданных вручную: журнал роль не меняет.
           'REVOKE UPDATE, DELETE, TRUNCATE ON admin_audit FROM $role',
         ]) {

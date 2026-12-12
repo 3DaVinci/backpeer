@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:coordinator/src/db/database.dart';
+import 'package:coordinator/src/repair/live_fragments.dart';
 import 'package:coordinator/src/reputation/reputation.dart';
 import 'package:core/core.dart';
 import 'package:postgres/postgres.dart';
@@ -44,6 +45,7 @@ final class AdminService {
     required this.probation,
     DateTime Function()? clock,
     this.journal,
+    this.crypto,
   }) : _clock = clock ?? DateTime.now;
 
   final Database _db;
@@ -58,6 +60,10 @@ final class AdminService {
 
   /// Копия записи журнала вне базы (журнал systemd); сбой не мешает.
   final void Function(AuditRecord record)? journal;
+
+  /// Нужен только для удаления учётной записи: по имени вычисляется ключ
+  /// `login_attempts`, чтобы удалить и счётчики попыток входа.
+  final CryptoProvider? crypto;
 
   // --- учётные записи -------------------------------------------------------
 
@@ -112,6 +118,57 @@ final class AdminService {
           'matchedBy': how,
         },
     ];
+  }
+
+  /// Страница учётных записей для списка в приложении: новые сначала нет —
+  /// сортировка по имени, чтобы оператору было проще искать глазами. Кроме
+  /// имени отдаём объёмы и блокировку; ключей и блобов здесь нет.
+  Future<Map<String, Object?>> listAccounts({
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    final n = limit.clamp(1, 1000);
+    final o = offset < 0 ? 0 : offset;
+    return await _db.run((s) async {
+      final [total as int] = (await s.execute(
+        'SELECT count(*) FROM admin_accounts',
+      )).single;
+      final rows = await s.execute(
+        Sql.named('''
+          SELECT account_id, login, created_at, blocked_at, key_copy,
+                 object_bytes, fragment_bytes
+            FROM admin_accounts
+           ORDER BY login NULLS LAST, account_id
+           LIMIT @n:int4 OFFSET @o:int4'''),
+        parameters: {'n': n, 'o': o},
+      );
+      return {
+        'accounts': [
+          for (final [
+                id as List<int>,
+                login as String?,
+                created as DateTime,
+                blocked as DateTime?,
+                keyCopy as bool,
+                objectBytes as int,
+                fragmentBytes as int,
+              ]
+              in rows)
+            {
+              'accountId': bytesToHex(id),
+              'login': login,
+              'createdAt': _iso(created),
+              'blockedAt': _iso(blocked),
+              'keyCopy': keyCopy,
+              'objectBytes': objectBytes,
+              'fragmentBytes': fragmentBytes,
+            },
+        ],
+        'total': total,
+        'limit': n,
+        'offset': o,
+      };
+    });
   }
 
   /// Ровно одна учётная запись по запросу [findAccounts].
@@ -297,6 +354,200 @@ final class AdminService {
       'deviceId': bytesToHex(id),
       'accountId': bytesToHex(account),
       'changed': !revoked,
+    };
+  });
+
+  /// Удаляет учётную запись и все её метаданные (8.10.3).
+  ///
+  /// Узлы этой учётной записи удаляются: их фрагменты других учётных
+  /// записей снимаются с учёта, затронутые сегменты ставятся в очередь
+  /// ремонта. Если удаление опустит сегмент ниже k живых фрагментов,
+  /// команда отменяется — иначе данные других пользователей были бы
+  /// потеряны. Физические фрагменты на дисках узлов координатор удалить
+  /// не может; после сверки узлы убирают их как неучтённые.
+  Future<Map<String, Object?>> deleteAccount(
+    String query, {
+    required AdminActor actor,
+  }) => _audited('account delete', {'account': query}, actor, (tx) async {
+    final id = await resolveAccount(query);
+    final accountRows = await tx.execute(
+      Sql.named('SELECT login FROM admin_accounts WHERE account_id = @a:bytea'),
+      parameters: {'a': id},
+    );
+    final login = accountRows.single[0] as String?;
+    final crypto = this.crypto;
+    if (login != null && crypto == null) {
+      throw const AdminException(
+        'удаление счётчиков входа требует криптопровайдера',
+      );
+    }
+    final now = _clock();
+    final nodeRows = await tx.execute(
+      Sql.named('SELECT node_id FROM nodes WHERE account_id = @a:bytea'),
+      parameters: {'a': id},
+    );
+    final nodeIds = [
+      for (final row in nodeRows) Uint8List.fromList(row.single! as List<int>),
+    ];
+    final affected = <({Uint8List accountId, Uint8List segmentId})>[];
+    var otherFragmentsRemoved = 0;
+    var nodesDeleted = 0;
+
+    if (nodeIds.isNotEmpty) {
+      // Какие чужие сегменты лежат на удаляемых узлах и останется ли в
+      // них не меньше k живых фрагментов.
+      final affectedRows = await tx.execute(
+        Sql.named('''
+            WITH affected AS (
+              SELECT DISTINCT f.account_id, f.segment_id
+                FROM fragments f
+               WHERE f.node_id = ANY(@nodes:_bytea)
+                 AND f.account_id <> @a:bytea)
+            SELECT a.account_id, a.segment_id, g.k,
+                   (SELECT count(*)
+                      FROM fragments f
+                      JOIN nodes n USING (node_id)
+                     WHERE f.account_id = a.account_id
+                       AND f.segment_id = a.segment_id
+                       AND ${LiveFragments.condition}
+                       AND NOT (f.node_id = ANY(@nodes:_bytea)))
+                     AS live_after
+              FROM affected a
+              JOIN segments g USING (account_id, segment_id)'''),
+        parameters: {'a': id, 'nodes': nodeIds},
+      );
+      for (final row in affectedRows) {
+        final k = row[2]! as int;
+        final liveAfter = row[3]! as int;
+        final accountId = Uint8List.fromList(row[0]! as List<int>);
+        final segmentId = Uint8List.fromList(row[1]! as List<int>);
+        if (liveAfter < k) {
+          throw AdminException(
+            'нельзя удалить: сегмент ${bytesToHex(segmentId)} останется '
+            'с $liveAfter живыми фрагментами при k = $k. Сначала '
+            'дождитесь ремонта',
+          );
+        }
+        affected.add((accountId: accountId, segmentId: segmentId));
+      }
+
+      // Задания, которые не смогут завершиться без удаляемых узлов.
+      await tx.execute(
+        Sql.named('''
+            DELETE FROM repair_jobs j
+             WHERE j.executor = ANY(@nodes:_bytea)
+                OR EXISTS (
+                  SELECT 1 FROM repair_targets t
+                   WHERE t.job_id = j.job_id
+                     AND t.node_id = ANY(@nodes:_bytea))
+            '''),
+        parameters: {'nodes': nodeIds},
+      );
+      await tx.execute(
+        Sql.named('DELETE FROM audits WHERE node_id = ANY(@nodes:_bytea)'),
+        parameters: {'nodes': nodeIds},
+      );
+      await tx.execute(
+        Sql.named('DELETE FROM node_uptime WHERE node_id = ANY(@nodes:_bytea)'),
+        parameters: {'nodes': nodeIds},
+      );
+      final other = await tx.execute(
+        Sql.named('''
+            DELETE FROM fragments
+             WHERE node_id = ANY(@nodes:_bytea)
+               AND account_id <> @a:bytea
+             RETURNING 1'''),
+        parameters: {'a': id, 'nodes': nodeIds},
+      );
+      otherFragmentsRemoved = other.length;
+      await tx.execute(
+        Sql.named('DELETE FROM fragments WHERE node_id = ANY(@nodes:_bytea)'),
+        parameters: {'nodes': nodeIds},
+      );
+      final removedNodes = await tx.execute(
+        Sql.named(
+          'DELETE FROM nodes WHERE node_id = ANY(@nodes:_bytea) RETURNING 1',
+        ),
+        parameters: {'nodes': nodeIds},
+      );
+      nodesDeleted = removedNodes.length;
+
+      for (final item in affected) {
+        await LiveFragments.recountSegment(
+          tx,
+          item.accountId,
+          item.segmentId,
+          now,
+        );
+      }
+    }
+
+    // История аудитов фрагментов этой учётной записи на чужих узлах.
+    await tx.execute(
+      Sql.named('''
+          DELETE FROM audits
+           WHERE fragment_id IN (
+             SELECT fragment_id FROM fragments WHERE account_id = @a:bytea)'''),
+      parameters: {'a': id},
+    );
+
+    final [accountFragments as int] = (await tx.execute(
+      Sql.named('SELECT count(*) FROM fragments WHERE account_id = @a:bytea'),
+      parameters: {'a': id},
+    )).single;
+
+    final deletedSegments = await tx.execute(
+      Sql.named('DELETE FROM segments WHERE account_id = @a:bytea RETURNING 1'),
+      parameters: {'a': id},
+    );
+    final deletedObjects = await tx.execute(
+      Sql.named('DELETE FROM objects WHERE account_id = @a:bytea RETURNING 1'),
+      parameters: {'a': id},
+    );
+    final deletedDevices = await tx.execute(
+      Sql.named('DELETE FROM devices WHERE account_id = @a:bytea RETURNING 1'),
+      parameters: {'a': id},
+    );
+    for (final sql in [
+      'DELETE FROM relay_usage WHERE account_id = @a:bytea',
+      'DELETE FROM traffic_daily WHERE account_id = @a:bytea',
+      'DELETE FROM credit_ledger WHERE account_id = @a:bytea',
+      'DELETE FROM credit_accounts WHERE account_id = @a:bytea',
+      'DELETE FROM node_pairings WHERE account_id = @a:bytea',
+    ]) {
+      await tx.execute(Sql.named(sql), parameters: {'a': id});
+    }
+
+    var loginAttempts = 0;
+    if (login != null) {
+      final hash = crypto!.blake2b256(Uint8List.fromList(utf8.encode(login)));
+      final removed = await tx.execute(
+        Sql.named(
+          'DELETE FROM login_attempts WHERE login_hash = @h:bytea RETURNING 1',
+        ),
+        parameters: {'h': hash},
+      );
+      loginAttempts = removed.length;
+    }
+
+    final deleted = await tx.execute(
+      Sql.named('DELETE FROM accounts WHERE account_id = @a:bytea RETURNING 1'),
+      parameters: {'a': id},
+    );
+    if (deleted.isEmpty) {
+      throw AdminException('учётная запись «$query» исчезла при удалении');
+    }
+    return {
+      'accountId': bytesToHex(id),
+      'login': login,
+      'changed': true,
+      'devices': deletedDevices.length,
+      'objects': deletedObjects.length,
+      'segments': deletedSegments.length,
+      'nodes': nodesDeleted,
+      'fragments': accountFragments + otherFragmentsRemoved,
+      'segmentsRepairing': affected.length,
+      'loginAttempts': loginAttempts,
     };
   });
 

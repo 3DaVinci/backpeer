@@ -20,6 +20,7 @@ final class DbHarness {
     this.testDb,
     this.db,
     this.handler,
+    this.service,
     this.signerKey,
     this.signer,
   );
@@ -60,18 +61,17 @@ final class DbHarness {
             ),
           )
         : null;
+    final service = DatabaseCoordinatorService(
+      db: db,
+      crypto: crypto,
+      config: config,
+      signer: signer,
+      relayPassKey: relayPassKey,
+      geo: geo,
+      clock: clock.call,
+    );
     final handler = ApiHandler(
-      methods: coordinatorMethods(
-        DatabaseCoordinatorService(
-          db: db,
-          crypto: crypto,
-          config: config,
-          signer: signer,
-          relayPassKey: relayPassKey,
-          geo: geo,
-          clock: clock.call,
-        ),
-      ),
+      methods: coordinatorMethods(service),
       verifier: RequestVerifier(
         crypto: crypto,
         keys: RelayKeyDirectory(PostgresKeyDirectory(db), [
@@ -92,7 +92,16 @@ final class DbHarness {
           : null,
       trustForwardedFor: true,
     );
-    return DbHarness._(crypto, clock, testDb, db, handler, signerKey, signer);
+    return DbHarness._(
+      crypto,
+      clock,
+      testDb,
+      db,
+      handler,
+      service,
+      signerKey,
+      signer,
+    );
   }
 
   /// Настройки тестов: узлы с любой ёмкостью, без испытательного срока.
@@ -112,6 +121,10 @@ final class DbHarness {
   final TestDatabase testDb;
   final Database db;
   final ApiHandler handler;
+
+  /// Сервис координатора: тесты вызывают его методы напрямую (например,
+  /// уборку размещённых сегментов).
+  final DatabaseCoordinatorService service;
 
   /// Ключ подписанта талонов.
   final Ed25519KeyPair signerKey;

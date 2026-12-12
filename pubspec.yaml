@@ -15,9 +15,11 @@ workspace:
   - packages/coordinator
   - packages/admin
   - packages/support
+  - packages/control
   - packages/relay
   - packages/test_vectors
   - apps/app
+  - apps/control
   - prototypes/bench
 
 dev_dependencies:

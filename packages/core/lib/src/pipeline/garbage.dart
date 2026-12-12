@@ -56,6 +56,44 @@ final class LocalSegmentReleaser implements SegmentReleaser {
   }
 }
 
+/// Освобождает недописанные сегменты ([LocalIndex.pendingSegments]) у
+/// координатора и на узлах, затем убирает их из локального индекса.
+///
+/// Недописанный сегмент уже размещён у координатора (`AllocateSegment`),
+/// поэтому просто выбросить его из индекса мало: строки `segments` и
+/// `fragments` остаются, узлы считают фрагменты учтёнными, и сверка их не
+/// удаляет. [releaser] вызывает `DeleteSegment` (или удаляет фрагменты из
+/// папок-«узлов»); `null` — старое поведение, только локальная уборка.
+///
+/// Ошибка освобождения оставляет сегмент в индексе: следующая попытка
+/// повторит. Если клиент больше не вернётся, сегмент уберёт уборка
+/// координатора (`segments.allocated_*`).
+Future<int> releasePendingSegments({
+  required LocalIndex index,
+  required FragmentStore fragments,
+  SegmentReleaser? releaser,
+}) async {
+  final pending = index.pendingSegments();
+  if (releaser == null) return index.discardPendingSegments();
+  var released = 0;
+  for (final id in pending) {
+    final segment = index.segment(id);
+    if (segment == null) continue;
+    try {
+      for (final location in await releaser.release(segment)) {
+        await fragments.delete(location.node, location.fragmentId);
+      }
+    } on CoreException {
+      // Оставим в индексе: координатор мог быть недоступен. Уже
+      // освобождённые сегменты снимутся следующим проходом (NOT_FOUND).
+      continue;
+    }
+    index.removeSegment(id);
+    released++;
+  }
+  return released;
+}
+
 /// Итог сборки мусора.
 final class GarbageReport {
   int snapshots = 0;
@@ -247,10 +285,17 @@ Future<GarbageReport> collectGarbage({
   emit(force: true);
   if (interrupted && !dryRun) {
     // Недописанные сегменты не попали на узлы (или попали частично):
-    // следующий бэкап их всё равно отбрасывает. Сохранённые, но не
-    // попавшие в индексы сегменты ниже соберутся как мусор, если они не
-    // нужны ни одному снимку.
-    report.discardedSegments = index.discardPendingSegments();
+    // следующий бэкап их всё равно отбрасывает. Но у координатора они уже
+    // размещены (AllocateSegment), поэтому перед локальной уборкой
+    // освобождаем их (`DeleteSegment`); иначе строки `fragments` навсегда
+    // останутся у него и на узлах. Сохранённые, но не попавшие в
+    // индексы сегменты ниже соберутся как мусор, если они не нужны ни
+    // одному снимку.
+    report.discardedSegments = await releasePendingSegments(
+      index: index,
+      fragments: fragments,
+      releaser: releaser,
+    );
   }
 
   // 1. Индексы и снимки.

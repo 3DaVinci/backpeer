@@ -6,6 +6,7 @@ import 'package:app/src/services/process_link.dart';
 import 'package:app/src/ui/account/account_widgets.dart';
 import 'package:app/src/ui/format.dart';
 import 'package:app/src/ui/widgets/section.dart';
+import 'package:core/core.dart' show LoginName;
 import 'package:daemon_kit/daemon_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -133,6 +134,40 @@ class _AccountSettingsState extends State<AccountSettings> {
     }
   }
 
+  Future<void> _changeServer(String server) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await ServerChangeDialog.show(
+      context,
+      agent: _agent!,
+      server: server,
+      login: _info?['login'] as String?,
+    );
+    if (result == null || !mounted) return;
+    if (result['changed'] != true) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.serverSame)));
+      return;
+    }
+    setState(() {
+      _info = {...?_info, 'coordinator': result['coordinator']};
+      _devices = null;
+      _devicesError = null;
+    });
+    await _load();
+    if (!mounted) return;
+    final text = switch (result) {
+      {'keeperError': final String reason} => l10n.serverChangedKeeperError(
+        reason,
+      ),
+      {'indexError': final String reason} => l10n.serverChangedIndexError(
+        reason,
+      ),
+      {'registered': true} => l10n.serverChangedRegistered,
+      _ => l10n.serverChanged,
+    };
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -160,6 +195,16 @@ class _AccountSettingsState extends State<AccountSettings> {
             if (info['login'] case final String login)
               Fact(l10n.loginName, login),
             Fact(l10n.serverAddress, server ?? l10n.serverNone),
+            if (connected && server != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('changeServer'),
+                  onPressed: () => _changeServer(server),
+                  icon: const Icon(Icons.dns_outlined),
+                  label: Text(l10n.serverChange),
+                ),
+              ),
             Fact(l10n.thisDevice, _short(info['deviceId']! as String)),
             if (server != null)
               Fact(l10n.newDeviceSignIn, switch (keyCopy) {
@@ -230,6 +275,162 @@ class _AccountSettingsState extends State<AccountSettings> {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Диалог смены адреса координатора (задача 8.1): новый адрес, имя для
+/// входа и пароль. Данные прежнего сервера остаются на нём, хранитель
+/// перезапускается на новом.
+class ServerChangeDialog extends StatefulWidget {
+  const new({required this.agent, required this.server, this.login, super.key});
+
+  final BackgroundProcess agent;
+
+  /// Текущий адрес: тот же повторно не принимается.
+  final String server;
+  final String? login;
+
+  static Future<Map<String, Object?>?> show(
+    BuildContext context, {
+    required BackgroundProcess agent,
+    required String server,
+    String? login,
+  }) => showDialog<Map<String, Object?>>(
+    context: context,
+    builder: (_) =>
+        ServerChangeDialog(agent: agent, server: server, login: login),
+  );
+
+  @override
+  State<ServerChangeDialog> createState() => _ServerChangeDialogState();
+}
+
+class _ServerChangeDialogState extends State<ServerChangeDialog> {
+  late final _url = TextEditingController(text: widget.server);
+  late final _login = TextEditingController(text: widget.login ?? '');
+  final _password = TextEditingController();
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _login.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  static String _canonical(String url) =>
+      url.trim().replaceFirst(RegExp(r'/+$'), '');
+
+  bool get _canSubmit =>
+      !_busy && _url.text.trim().isNotEmpty && _password.text.isNotEmpty;
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    final url = _url.text.trim();
+    final login = _login.text.trim();
+    if (url.isEmpty) {
+      setState(() => _error = l10n.serverChangeUrl);
+      return;
+    }
+    if (_canonical(url) == _canonical(widget.server)) {
+      setState(() => _error = l10n.serverSame);
+      return;
+    }
+    if (login.isNotEmpty && LoginName.normalize(login) == null) {
+      setState(() => _error = l10n.loginNameInvalid);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.agent.call('account.coordinator', {
+        'coordinator': url,
+        'password': _password.text,
+        if (login.isNotEmpty) 'login': login,
+      }, accountTimeout);
+      if (mounted) Navigator.of(context).pop(result);
+    } on ControlException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = accountError(l10n, e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.serverChangeTitle),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l10n.serverChangeBody),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('coordinatorUrl'),
+                controller: _url,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(labelText: l10n.serverChangeUrl),
+                onChanged: (_) => setState(() => _error = null),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('coordinatorLogin'),
+                controller: _login,
+                decoration: InputDecoration(
+                  labelText: l10n.serverChangeLogin,
+                  helperText: l10n.serverChangeLoginHint,
+                  helperMaxLines: 2,
+                ),
+                onChanged: (_) => setState(() => _error = null),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('coordinatorPassword'),
+                controller: _password,
+                obscureText: true,
+                decoration: InputDecoration(labelText: l10n.password),
+                onChanged: (_) => setState(() => _error = null),
+                onSubmitted: (_) => _canSubmit ? _submit() : null,
+              ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: _canSubmit ? _submit : null,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(l10n.serverChangeAction),
+        ),
       ],
     );
   }

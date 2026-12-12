@@ -115,6 +115,7 @@ Future<int> _admin(CoordinatorConfig config, List<String> arguments) async {
         onlineWindow: config.nodes.onlineWindow,
         probation: config.placement.probation,
         journal: systemJournal,
+        crypto: await SodiumCryptoProvider.load(),
       ),
       osUser: osUserName(Platform.environment),
     );

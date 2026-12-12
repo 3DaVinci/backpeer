@@ -18,6 +18,7 @@ import 'package:coordinator/src/rpc/api_handler.dart';
 import 'package:coordinator/src/rpc/database_service.dart';
 import 'package:coordinator/src/rpc/methods.dart';
 import 'package:coordinator/src/rpc/service.dart';
+import 'package:coordinator/src/segments/allocated_gc.dart';
 import 'package:coordinator/src/signer/ticket_signer.dart';
 import 'package:coordinator/src/stats/network_stats.dart';
 import 'package:core/core.dart' hide ConfigException;
@@ -39,6 +40,7 @@ final class CoordinatorServer {
     this.audits,
     this.repair,
     this.economy,
+    this.allocatedGc,
   );
 
   /// Открывает базу, проверяет версию схемы и начинает слушать порт.
@@ -64,6 +66,7 @@ final class CoordinatorServer {
     AuditService? audits;
     RepairService? repair;
     EconomyService? economy;
+    AllocatedSegmentGc? allocatedGc;
     try {
       final migrator = Migrator(db);
       final version = migrate
@@ -159,6 +162,7 @@ final class CoordinatorServer {
         audits = (s.audits..channels = channels)..start();
         repair = (s.repair..channels = channels)..start();
         economy = s.economy..start();
+        allocatedGc = s.allocatedGc..start();
       }
       // Новый отзыв устройства — узлы в канале дочитывают ListRevocations
       // сразу, не дожидаясь heartbeat.
@@ -224,8 +228,10 @@ final class CoordinatorServer {
         audits,
         repair,
         economy,
+        allocatedGc,
       );
     } on Object {
+      await allocatedGc?.close();
       await economy?.close();
       await repair?.close();
       await audits?.close();
@@ -258,10 +264,14 @@ final class CoordinatorServer {
   /// Ежедневный расчёт кредитов; `null` — сервис без базы (тесты).
   final EconomyService? economy;
 
+  /// Уборка размещённых, но не подтверждённых сегментов.
+  final AllocatedSegmentGc? allocatedGc;
+
   int get port => _http.port;
 
   Future<void> close() async {
     await _watch?.cancel();
+    await allocatedGc?.close();
     await economy?.close();
     await repair?.close();
     await audits?.close();

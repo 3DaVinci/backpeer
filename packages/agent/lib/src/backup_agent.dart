@@ -210,6 +210,10 @@ final class BackupAgent {
         ),
         adopt: agent._adoptKeys,
         withKeys: agent._withKeys,
+        retargetKeeper: () => agent._keeper.retarget(),
+        onSwitchStart: agent._beginCoordinatorSwitch,
+        onSwitchEnd: agent._endCoordinatorSwitch,
+        jobActive: () => agent._job != null,
       );
       agent._keeper = KeeperApi(
         home: home,
@@ -326,6 +330,10 @@ final class BackupAgent {
   DateTime? _nextVerifyAt;
   bool _paused = false;
   bool _waitingForPower = false;
+
+  /// Идёт смена адреса координатора: новые задания не начинаются, пока
+  /// агент и хранитель не переключены (задача 8.1).
+  bool _switching = false;
 
   /// Компьютер засыпает: расписание стоит до пробуждения.
   bool _asleep = false;
@@ -653,6 +661,29 @@ final class BackupAgent {
 
   // --- Задания ------------------------------------------------------------
 
+  /// Начало смены координатора: задания не идут, расписание стоит
+  /// (`account.coordinator`, задача 8.1).
+  void _beginCoordinatorSwitch() {
+    if (_job case final current?) {
+      throw ControlException('busy', 'уже идёт задание: ${current.kind.name}');
+    }
+    if (_keeper.settings?.leaving == true) {
+      throw const ControlException(
+        'busy',
+        'идёт выход из роли хранителя: дождитесь конца переноса или '
+            'отмените выход',
+      );
+    }
+    _switching = true;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _endCoordinatorSwitch() {
+    _switching = false;
+    _reschedule();
+  }
+
   /// Запускает задание; уже идёт другое — [ControlException] `busy`.
   /// Возвращает `false`, если ключей нет (агент ждёт пароль).
   Future<bool> _run(
@@ -662,6 +693,12 @@ final class BackupAgent {
   ]) async {
     if (_stopping != null) {
       throw const ControlException('unavailable', 'агент останавливается');
+    }
+    if (_switching) {
+      throw const ControlException(
+        'busy',
+        'меняется адрес координатора: повторите после переключения',
+      );
     }
     if (_job case final current?) {
       throw ControlException('busy', 'уже идёт задание: ${current.kind.name}');
@@ -895,6 +932,7 @@ final class BackupAgent {
         fragments: session.fragments,
         objects: session.objects,
         placer: session.placer,
+        releaser: session.releaser,
         paths: roots,
         deviceId: config.deviceId,
         excludes: ExcludeRules(excludes),

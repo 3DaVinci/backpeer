@@ -90,6 +90,7 @@ void main() {
       probation: Duration.zero,
       clock: h.clock.call,
       journal: journal.add,
+      crypto: await SodiumCryptoProvider.load(),
     );
     alice = await h.newAccount();
     aliceDevice = await h.newKey();
@@ -224,6 +225,12 @@ void main() {
     expect(byNode.single['login'], 'keeper0');
     expect(await admin.findAccounts('nobody'), isEmpty);
 
+    final list = await admin.listAccounts(limit: 1);
+    expect(list['total'], greaterThan(0));
+    expect(list['limit'], 1);
+    expect(list['offset'], 0);
+    expect(list['accounts'], hasLength(1));
+
     await putObject(aliceDevice);
     final show = await admin.showAccount('alice');
     expect(show['keyCopy'], isTrue);
@@ -231,6 +238,86 @@ void main() {
     expect(show['devices'], hasLength(1));
     expect(show['lastActivityAt'], isNotNull);
     expect((await admin.showAccount('keeper1'))['nodes'], hasLength(1));
+  });
+
+  adminTest('удаление учётной записи со всеми данными', () async {
+    await putObject(aliceDevice);
+    final result = await admin.deleteAccount(
+      'alice',
+      actor: actor('запрос пользователя'),
+    );
+    expect(result['changed'], isTrue);
+    expect(result['devices'], 1);
+    expect(result['objects'], 1);
+    expect(await admin.findAccounts('alice'), isEmpty);
+    expect((await admin.audit()).first['command'], 'account delete');
+    expect((await admin.stats())['accounts'], 3);
+  });
+
+  adminTest('удаление хранителя ставит его фрагменты на ремонт', () async {
+    for (final (i, node) in nodes.indexed) {
+      await h.heartbeat(node, ip: '198.51.$i.10');
+    }
+    final segmentId = Uint8List(32)..[0] = 21;
+    final allocated = await h.call(
+      'AllocateSegment',
+      pb.AllocateSegmentRequest(
+        segmentId: segmentId,
+        k: 2,
+        n: 3,
+        repairThreshold: 2,
+        fragmentSize: 1000,
+        fragmentIds: [for (var i = 0; i < 3; i++) Uint8List(32)..[0] = i],
+        bodyRoots: [for (var i = 0; i < 3; i++) Uint8List(32)..[1] = i],
+      ),
+      pb.AllocateSegmentResponse.fromBuffer,
+      key: aliceDevice,
+    );
+    expect(allocated.placements, hasLength(3));
+    await h.db.run(
+      (s) => s.execute(
+        Sql.named(
+          'UPDATE fragments SET stored = true '
+          'WHERE account_id = @a:bytea AND segment_id = @g:bytea',
+        ),
+        parameters: {'a': alice.accountId, 'g': segmentId},
+      ),
+    );
+    await h.db.run(
+      (s) => s.execute(
+        Sql.named(
+          'UPDATE segments SET state = 1 '
+          'WHERE account_id = @a:bytea AND segment_id = @g:bytea',
+        ),
+        parameters: {'a': alice.accountId, 'g': segmentId},
+      ),
+    );
+    await h.db.transaction(
+      (tx) => LiveFragments.recountSegment(
+        tx,
+        alice.accountId,
+        segmentId,
+        DateTime.now(),
+      ),
+    );
+    final before = await admin.showAccount('alice');
+    expect((before['segments']! as Map)['stored'], 1);
+
+    await admin.deleteAccount('keeper0', actor: actor('запрос хранителя'));
+    expect(await admin.findAccounts('keeper0'), isEmpty);
+    expect(await admin.listNodes(), hasLength(2));
+    final after = await admin.showAccount('alice');
+    expect((after['segments']! as Map)['needsRepair'], 1);
+    final repair = await admin.repairStats();
+    expect((repair['queue']! as Map)['segments'], greaterThanOrEqualTo(1));
+
+    // Второй узел удалить уже нельзя: сегмент останется с одним живым
+    // фрагментом при k = 2, и данные других пользователей были бы потеряны.
+    await expectLater(
+      admin.deleteAccount('keeper1', actor: actor('второй запрос')),
+      throwsA(isA<AdminException>()),
+    );
+    expect(await admin.findAccounts('keeper1'), isNotEmpty);
   });
 
   adminTest('блокировка и разблокировка', () async {

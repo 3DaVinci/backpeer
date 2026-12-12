@@ -5,6 +5,7 @@ import 'package:cli/cli.dart';
 import 'package:core/core.dart';
 import 'package:daemon_kit/daemon_kit.dart'
     show ControlClient, ControlException;
+import 'package:node/node.dart' show StubNodes;
 import 'package:test/test.dart';
 
 import 'support/live.dart';
@@ -75,6 +76,14 @@ void main() {
       'fragments': 'folders',
       'nodes': '${dir.path}/nodes',
     };
+
+    final stubClient = live.client();
+    await StubNodes(
+      root: Directory('${dir.path}/nodes'),
+      client: stubClient,
+      crypto: crypto,
+    ).create(20);
+    stubClient.close();
 
     final first = await computer('first');
     final words =
@@ -224,6 +233,89 @@ void main() {
     expect(
       (await third.call('account.devices', const {}, long))['devices'],
       hasLength(3),
+    );
+  });
+  test('смена координатора: учётная запись переезжает, хранитель и индекс '
+      'следуют за адресом', () async {
+    final second = await LiveCoordinator.start();
+    addTearDown(second.close);
+
+    Map<String, Object?> server(LiveCoordinator c) => {
+      'coordinator': c.url,
+      'fragments': 'folders',
+      'nodes': '${dir.path}/nodes',
+    };
+
+    final stubClient = live.client();
+    await StubNodes(
+      root: Directory('${dir.path}/nodes'),
+      client: stubClient,
+      crypto: crypto,
+    ).create(20);
+    stubClient.close();
+
+    final first = await computer('first');
+    final words =
+        ((await first.call('account.new_phrase'))['words']! as List<Object?>)
+            .cast<String>();
+    final confirm = {'1': words[0], '2': words[1], '3': words[2]};
+    await first.call('account.create', {
+      ...server(live),
+      'login': 'alice',
+      'password': password,
+      'confirm': confirm,
+    }, long);
+
+    // Снимок на прежнем координаторе: после переезда локальный индекс
+    // пуст, а после возврата снимок снова виден.
+    final data = Directory('${dir.path}/data')..createSync();
+    File('${data.path}/a.txt').writeAsStringSync('привет\n');
+    await first.subscribe(['job_finished']);
+    final done = first.events.firstWhere((e) => e.name == 'job_finished');
+    await first.call('settings', {
+      'paths': [data.path],
+    });
+    expect((await done.timeout(long)).data['outcome'], 'ok');
+    expect(
+      (await first.call('snapshots', const {}, long))['snapshots'],
+      hasLength(1),
+    );
+
+    // Новый координатор учётной записи не знает: она регистрируется заново.
+    final switched = await first.call('account.coordinator', {
+      'coordinator': second.url,
+      'login': 'alice',
+      'password': password,
+    }, long);
+    expect(switched['changed'], isTrue);
+    expect(switched['registered'], isTrue);
+    expect(switched['indexes'], 0);
+    expect((await first.call('account.info'))['coordinator'], second.url);
+    expect((await first.call('account.info'))['login'], 'alice');
+    expect((await first.call('account.info'))['keyCopy'], isTrue);
+    expect(
+      (await first.call('snapshots', const {}, long))['snapshots'],
+      isEmpty,
+    );
+    final moved =
+        (await first.call('account.devices', const {}, long))['devices']!
+            as List<Object?>;
+    expect(moved, hasLength(1));
+    expect((moved.single! as Map<String, Object?>)['current'], isTrue);
+
+    // Возврат на прежний координатор: учётная запись и устройство там уже
+    // есть — регистрации и добавления устройства нет.
+    final back = await first.call('account.coordinator', {
+      'coordinator': live.url,
+      'password': password,
+    }, long);
+    expect(back['changed'], isTrue);
+    expect(back['registered'], isFalse);
+    expect(back['deviceAdded'], isFalse);
+    expect((await first.call('account.info'))['coordinator'], live.url);
+    expect(
+      (await first.call('snapshots', const {}, long))['snapshots'],
+      hasLength(1),
     );
   });
 }

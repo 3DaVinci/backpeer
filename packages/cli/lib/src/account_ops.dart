@@ -22,6 +22,21 @@ final class AccountException implements Exception {
   String toString() => message;
 }
 
+/// Итог переезда на другой координатор (`AccountOps.switchCoordinator`):
+/// была ли учётная запись уже там, добавлено ли это устройство, сколько
+/// индексов прочитано заново. `indexError` — локальный индекс не прочитан
+/// (данные переключены, индекс восстановится при следующем бэкапе или
+/// сборке мусора).
+typedef CoordinatorSwitch = ({
+  bool changed,
+  bool registered,
+  bool deviceAdded,
+  int? indexes,
+  int? segments,
+  int? unreadable,
+  String? indexError,
+});
+
 /// Устройство учётной записи из `ListDevices` с проверенным сертификатом.
 typedef AccountDevice = ({
   String deviceId,
@@ -424,6 +439,13 @@ final class AccountOps {
     } on CoordinatorException catch (e) {
       coordinatorFailure(e);
     }
+    return await _verifiedDevices(response, keys);
+  }
+
+  Future<List<(pb.DeviceCertificate?, pb.DeviceInfo)>> _verifiedDevices(
+    pb.ListDevicesResponse response,
+    AccountKeys keys,
+  ) async {
     final out = <(pb.DeviceCertificate?, pb.DeviceInfo)>[];
     for (final info in response.devices) {
       pb.DeviceCertificate? cert;
@@ -565,6 +587,257 @@ final class AccountOps {
     } finally {
       keys.dispose();
       device?.dispose();
+    }
+  }
+
+  /// Переезд устройства на другой координатор [url] (приложение, задача
+  /// 8.1): учётная запись должна быть и там. Если её там нет, она
+  /// регистрируется заново — логин [login] или прежний, копия ключа как в
+  /// [config] (нужен [password]); если есть, к этому устройству добавляется
+  /// ключ устройства. Данные прежнего координатора к новому не относятся:
+  /// локальный индекс сбрасывается и читается заново.
+  ///
+  /// Адрес в [config] меняется только после ответа координатора.
+  Future<CoordinatorSwitch> switchCoordinator(
+    AppConfig config,
+    String password, {
+    required String url,
+    String? ca,
+    String? login,
+  }) async {
+    final current = config.coordinator;
+    if (current == null) {
+      throw const AccountException(
+        'no_coordinator',
+        'Устройство работает без координатора; перейти на координатор '
+            'можно только новой учётной записью',
+      );
+    }
+    final target = url.trim();
+    final same =
+        target.replaceFirst(RegExp(r'/+$'), '') ==
+        current.replaceFirst(RegExp(r'/+$'), '');
+    if (same) {
+      if (ca == config.coordinatorCa) {
+        return (
+          changed: false,
+          registered: false,
+          deviceAdded: false,
+          indexes: null,
+          segments: null,
+          unreadable: null,
+          indexError: null,
+        );
+      }
+      config
+        ..coordinatorCa = ca
+        ..save(home);
+      return (
+        changed: true,
+        registered: false,
+        deviceAdded: false,
+        indexes: null,
+        segments: null,
+        unreadable: null,
+        indexError: null,
+      );
+    }
+
+    final rawLogin = login ?? config.login;
+    final loginName = switch (rawLogin?.trim()) {
+      null || '' => null,
+      final String value => LoginName.normalize(value),
+    };
+    if (rawLogin != null && rawLogin.trim().isNotEmpty && loginName == null) {
+      throw const AccountException(
+        'bad_login',
+        'Имя для входа: 3–32 символа a–z, 0–9, «.», «_», «-», первый — '
+            'буква или цифра',
+      );
+    }
+
+    final (keys, device) = await unlock(password);
+    try {
+      final client = openCoordinatorClient(
+        target,
+        crypto: crypto,
+        ca: ca,
+        userAgent: software,
+      );
+      var registered = false;
+      var deviceAdded = false;
+      try {
+        var exists = false;
+        var devices = <(pb.DeviceCertificate?, pb.DeviceInfo)>[];
+        try {
+          devices = await _verifiedDevices(
+            await client.listDevices(accountKey: keys.accountSign),
+            keys,
+          );
+          exists = true;
+        } on CoordinatorException catch (e) {
+          if (e.code != pb.ErrorCode.ERROR_CODE_UNAUTHENTICATED) {
+            coordinatorFailure(e);
+          }
+        }
+        if (!exists) {
+          final name = loginName;
+          if (name == null) {
+            throw const AccountException(
+              'no_login',
+              'Учётной записи на новом координаторе нет — нужно имя для '
+                  'входа',
+            );
+          }
+          if (device == null) {
+            throw const AccountException(
+              'no_device',
+              'На этом устройстве нет ключей устройства',
+            );
+          }
+          final copy = config.keyCopy == true
+              ? await KeyCopy.create(
+                  crypto,
+                  keys: keys,
+                  password: password,
+                  params: argon2,
+                )
+              : KeyCopy.none;
+          try {
+            await client.registerAccount(
+              pb.RegisterAccountRequest(
+                deviceCertificate: await DeviceCertificates.issue(
+                  crypto,
+                  keys,
+                  device,
+                  issuedAt: DateTime.now(),
+                ),
+                login: name,
+                keyBundle: copy.keyBundle,
+                authVerifier: copy.authVerifier,
+              ),
+              accountKey: keys.accountSign,
+            );
+          } on CoordinatorException catch (e) {
+            if (e.code == pb.ErrorCode.ERROR_CODE_ALREADY_EXISTS) {
+              throw AccountException(
+                'login_taken',
+                'Имя $name занято, выберите другое',
+              );
+            }
+            coordinatorFailure(e);
+          }
+          registered = true;
+          config
+            ..login = name
+            ..keyCopy = copy.enabled;
+        } else {
+          if (device == null) {
+            throw const AccountException(
+              'no_device',
+              'На этом устройстве нет ключей устройства',
+            );
+          }
+          final mine = _currentDevice(devices, device);
+          if (mine != null && mine.$2.revokedAtUnixMs.toInt() != 0) {
+            throw const AccountException(
+              'device_revoked',
+              'Это устройство отозвано на новом координаторе: войдите по '
+                  'паролю или фразе',
+            );
+          }
+          if (mine == null) {
+            try {
+              await client.addDevice(
+                pb.AddDeviceRequest(
+                  deviceCertificate: await DeviceCertificates.issue(
+                    crypto,
+                    keys,
+                    device,
+                    issuedAt: DateTime.now(),
+                  ),
+                ),
+                accountKey: keys.accountSign,
+              );
+              deviceAdded = true;
+            } on CoordinatorException catch (e) {
+              if (e.code == pb.ErrorCode.ERROR_CODE_QUOTA_EXCEEDED) {
+                throw const AccountException(
+                  'too_many_devices',
+                  'У учётной записи уже 5 устройств на новом координаторе: '
+                      'отзовите ненужное',
+                );
+              }
+              if (e.code != pb.ErrorCode.ERROR_CODE_ALREADY_EXISTS) {
+                coordinatorFailure(e);
+              }
+            }
+          }
+        }
+      } finally {
+        client.close();
+      }
+
+      config
+        ..coordinator = target
+        ..coordinatorCa = ca
+        ..save(home);
+
+      // Индекс прежнего координатора к новому не относится: снимки и
+      // сегменты читаются заново.
+      _discardIndex();
+      try {
+        final report = await restoreIndex(config, keys, device);
+        return (
+          changed: true,
+          registered: registered,
+          deviceAdded: deviceAdded,
+          indexes: report.indexesRead,
+          segments: report.segmentsAdded,
+          unreadable: report.unreadable.length,
+          indexError: null,
+        );
+      } on Object catch (e) {
+        return (
+          changed: true,
+          registered: registered,
+          deviceAdded: deviceAdded,
+          indexes: null,
+          segments: null,
+          unreadable: null,
+          indexError: '$e',
+        );
+      }
+    } finally {
+      keys.dispose();
+      device?.dispose();
+    }
+  }
+
+  (pb.DeviceCertificate?, pb.DeviceInfo)? _currentDevice(
+    List<(pb.DeviceCertificate?, pb.DeviceInfo)> devices,
+    DeviceKeys device,
+  ) {
+    for (final (cert, info) in devices) {
+      if (cert != null &&
+          constantTimeEquals(cert.deviceSign, device.deviceId)) {
+        return (cert, info);
+      }
+    }
+    return null;
+  }
+
+  /// Удаляет локальный индекс: после смены координатора он неверен.
+  /// Снимки и сегменты остаются у координатора, [restoreIndex] соберёт их
+  /// заново.
+  void _discardIndex() {
+    for (final path in [
+      home.indexPath,
+      '${home.indexPath}-wal',
+      '${home.indexPath}-shm',
+    ]) {
+      final file = File(path);
+      if (file.existsSync()) file.deleteSync();
     }
   }
 

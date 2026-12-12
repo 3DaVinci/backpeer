@@ -92,6 +92,41 @@ nodes:
     );
   });
 
+  test('уборка размещённых сегментов', () {
+    const defaults = AllocatedSegmentPolicy();
+    expect(defaults.enabled, isTrue);
+    expect(defaults.ttl, const Duration(hours: 24));
+    expect(defaults.tick, const Duration(minutes: 10));
+    expect(defaults.batch, 100);
+
+    final c = CoordinatorConfig.parse('''
+segments:
+  allocated_enabled: false
+  allocated_ttl_hours: 48
+  allocated_tick_minutes: 5
+  allocated_batch: 10
+''', {});
+    expect(c.segments.enabled, isFalse);
+    expect(c.segments.ttl, const Duration(hours: 48));
+    expect(c.segments.tick, const Duration(minutes: 5));
+    expect(c.segments.batch, 10);
+
+    final env = CoordinatorConfig.parse('', {
+      'FS_COORDINATOR_SEGMENTS_ALLOCATED_TTL_HOURS': '12',
+    });
+    expect(env.segments.ttl, const Duration(hours: 12));
+
+    expect(
+      () =>
+          CoordinatorConfig.parse('segments:\n  allocated_ttl_hours: 0\n', {}),
+      throwsA(isA<ConfigException>()),
+    );
+    expect(
+      () => CoordinatorConfig.parse('segments:\n  allocated_batch: 0\n', {}),
+      throwsA(isA<ConfigException>()),
+    );
+  });
+
   test('сводка о сети и geoip (С.3.5)', () {
     final c = CoordinatorConfig.parse('''
 stats:

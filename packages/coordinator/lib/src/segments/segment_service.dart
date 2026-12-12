@@ -421,6 +421,79 @@ final class SegmentService {
     );
   }
 
+  /// Удаляет размещённые, но не подтверждённые сегменты
+  /// (`segments.state = 0`) старше [ttl].
+  ///
+  /// Такой сегмент остаётся, если бэкап упал между `AllocateSegment` и
+  /// `CommitSegment`: клиент о нём больше не знает (недописанные сегменты
+  /// отбрасываются), а у координатора есть `segments` и `fragments`.
+  /// Узлы не считают его сиротой, потому что координатор всё ещё отдаёт
+  /// его в `fragments`, — поэтому карантин `ReconcileFragments` (4.4.3)
+  /// его не убирает. Здесь сегмент освобождается, а узлам назначается
+  /// сверка: свои копии они удалят после карантина.
+  ///
+  /// Возвращает число удалённых сегментов. Сегменты, которые клиент успел
+  /// подтвердить между выборкой и транзакцией, не трогаются.
+  Future<int> purgeAllocated({
+    Duration ttl = const Duration(hours: 24),
+    int limit = 100,
+  }) async {
+    if (limit <= 0) return 0;
+    final cutoff = _clock().subtract(ttl);
+    final rows = await _db.run(
+      (s) => s.execute(
+        Sql.named('''
+          SELECT account_id, segment_id
+            FROM segments
+            WHERE state = 0 AND allocated_at < @t:timestamptz
+            ORDER BY allocated_at
+            LIMIT @l:int4'''),
+        parameters: {'t': cutoff, 'l': limit},
+      ),
+    );
+    var removed = 0;
+    for (final [account as List<int>, segment as List<int>] in rows) {
+      final accountId = Uint8List.fromList(account);
+      final segmentId = Uint8List.fromList(segment);
+      final deleted = await _write(
+        () => _db.transaction((tx) async {
+          await _lockAccount(tx, accountId);
+          final current = await tx.execute(
+            Sql.named('''
+              SELECT state, allocated_at FROM segments
+                WHERE account_id = @a:bytea AND segment_id = @g:bytea
+                FOR UPDATE'''),
+            parameters: {'a': accountId, 'g': segmentId},
+          );
+          if (current.isEmpty) return false;
+          final [state as int, allocatedAt as DateTime] = current.single;
+          // Сегмент могли успеть подтвердить или разместить заново
+          // (AllocateSegment с тем же id) между выборкой и транзакцией.
+          if (state != SegmentState.allocated.index ||
+              !allocatedAt.isBefore(cutoff)) {
+            return false;
+          }
+          // Место незавершённого ремонта (4.3.4) и сами фрагменты.
+          await RepairJobs.releaseSegment(tx, accountId, segmentId);
+          await RepairJobs.requestReconcile(
+            tx,
+            await _release(tx, accountId, segmentId),
+          );
+          await _delete(tx, accountId, segmentId);
+          return true;
+        }),
+      );
+      if (!deleted) continue;
+      removed++;
+      _log.info(
+        LogEvent('allocated_segment_purged', {
+          'segment': bytesToHex(segmentId),
+        }),
+      );
+    }
+    return removed;
+  }
+
   /// Место под фрагменты учётной записи.
   Future<int> accountBytes(Uint8List accountId) async {
     final rows = await _db.run(

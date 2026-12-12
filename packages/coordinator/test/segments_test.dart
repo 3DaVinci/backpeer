@@ -513,6 +513,75 @@ void main() {
       expect(await accountBytes(), 0);
       expect(await assignedTotal(), 0);
     });
+
+    test('размещённый без подтверждения сегмент удаляется по сроку', () async {
+      // Старый размещённый сегмент (бэкап упал до CommitSegment).
+      await allocate(allocation(id(0x21)));
+      expect(await accountBytes(), 20 * _size);
+      // Свежий размещённый — его уборка не трогает.
+      await allocate(allocation(id(0x22)));
+      expect(await accountBytes(), 40 * _size);
+      // Состариваем только первый: часы не двигаем, иначе узлы станут
+      // не в сети для размещения.
+      await h.db.run(
+        (s) => s.execute(
+          Sql.named('''
+            UPDATE segments SET allocated_at = @t:timestamptz
+              WHERE account_id = @a:bytea AND segment_id = @g:bytea'''),
+          parameters: {
+            't': h.clock.now.subtract(const Duration(hours: 2)),
+            'a': account.accountId,
+            'g': id(0x21),
+          },
+        ),
+      );
+
+      final removed = await h.service.segments.purgeAllocated(
+        ttl: const Duration(hours: 1),
+      );
+      expect(removed, 1);
+
+      // Старого сегмента и его фрагментов нет, свежий остался.
+      final segments = await h.db.run(
+        (s) => s.execute(
+          Sql.named('''
+            SELECT encode(segment_id, 'hex')
+              FROM segments WHERE account_id = @a:bytea
+              ORDER BY allocated_at'''),
+          parameters: {'a': account.accountId},
+        ),
+      );
+      expect(segments.map((r) => r.single), [bytesToHex(id(0x22))]);
+      final oldFragments = await h.db.run(
+        (s) => s.execute(
+          Sql.named(
+            'SELECT count(*) FROM fragments '
+            'WHERE account_id = @a:bytea AND segment_id = @g:bytea',
+          ),
+          parameters: {'a': account.accountId, 'g': id(0x21)},
+        ),
+      );
+      expect(oldFragments.single.single, 0);
+
+      // Место старого сегмента освобождено, свежий ещё занимает своё.
+      expect(await accountBytes(), 20 * _size);
+      expect(await assignedTotal(), 20 * _size);
+
+      // Узлам старого сегмента назначена сверка: свои копии они удалят
+      // после карантина.
+      final reconcile = await h.db.run(
+        (s) => s.execute(
+          'SELECT count(*) FROM nodes WHERE reconcile_at IS NOT NULL',
+        ),
+      );
+      expect(reconcile.single.single, 20);
+
+      // Повтор ничего не находит.
+      expect(
+        await h.service.segments.purgeAllocated(ttl: const Duration(hours: 1)),
+        0,
+      );
+    });
   });
 
   group('подписант', () {

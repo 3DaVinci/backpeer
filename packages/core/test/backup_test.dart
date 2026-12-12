@@ -90,6 +90,20 @@ final class _Slow implements FragmentStore {
       inner.delete(node, fragmentId);
 }
 
+/// Запоминает сегменты, для которых позвали освобождение.
+final class _RecordingReleaser implements SegmentReleaser {
+  new(this.inner);
+
+  final SegmentReleaser inner;
+  final List<Uint8List> released = [];
+
+  @override
+  Future<List<FragmentLocation>> release(SegmentEntry segment) {
+    released.add(segment.segmentId);
+    return inner.release(segment);
+  }
+}
+
 void main() {
   late CryptoProvider crypto;
   late AccountKeys keys;
@@ -140,6 +154,7 @@ void main() {
     CancellationToken? cancel,
     SegmentEncoder? encoder,
     List<BackupProgress>? progress,
+    SegmentReleaser? releaser,
   }) => runBackup(
     crypto: crypto,
     keys: keys,
@@ -150,6 +165,7 @@ void main() {
     deviceId: deviceId,
     cancel: cancel,
     encoder: encoder,
+    releaser: releaser,
     onProgress: progress?.add,
     progressInterval: const Duration(milliseconds: 1),
   );
@@ -382,8 +398,12 @@ void main() {
         ),
         objects: failing.objects,
       );
-      final result = await backup(healthy);
+      final recording = _RecordingReleaser(
+        LocalSegmentReleaser(healthy.index, healthy.nodes),
+      );
+      final result = await backup(healthy, releaser: recording);
       expect(result.discardedSegments, greaterThan(0));
+      expect(recording.released, isNotEmpty, reason: 'DeleteSegment позван');
       expect(healthy.index.pendingSegments(), isEmpty);
       expect(
         result.stats.newChunks,

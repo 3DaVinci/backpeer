@@ -16,6 +16,7 @@ import 'package:coordinator/src/relay/relay_service.dart';
 import 'package:coordinator/src/repair/repair_service.dart';
 import 'package:coordinator/src/rpc/call_context.dart';
 import 'package:coordinator/src/rpc/service.dart';
+import 'package:coordinator/src/segments/allocated_gc.dart';
 import 'package:coordinator/src/segments/backup_health.dart';
 import 'package:coordinator/src/segments/segment_service.dart';
 import 'package:coordinator/src/signer/ticket_signer.dart';
@@ -127,6 +128,10 @@ final class DatabaseCoordinatorService extends CoordinatorService {
       economy: economy,
       clock: clock,
     );
+    allocatedGc = AllocatedSegmentGc(
+      segments: segments,
+      policy: config.segments,
+    );
     repair = RepairService(
       db,
       crypto: crypto,
@@ -153,6 +158,10 @@ final class DatabaseCoordinatorService extends CoordinatorService {
   final NodePairingService pairing;
 
   late final SegmentService segments;
+
+  /// Уборка размещённых, но не подтверждённых сегментов;
+  /// запускает сервер.
+  late final AllocatedSegmentGc allocatedGc;
 
   /// Пропуска relay, отчёты relay и трафика; ключ пропусков — из
   /// `relay.pass_key_file` (`CoordinatorServer.start`).

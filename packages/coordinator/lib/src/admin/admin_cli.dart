@@ -45,10 +45,12 @@ const adminUsage = '''
 Администрирование координатора (docs/ops/coordinator.md, «Администрирование»).
 Запускается на сервере с настройками администратора (роль базы fs_admin).
 
+  coordinator admin account list [--limit N] [--offset N]
   coordinator admin account find <имя | ключ>
   coordinator admin account show <учётная запись>
   coordinator admin account block <учётная запись> --reason ТЕКСТ [--yes]
   coordinator admin account unblock <учётная запись> --reason ТЕКСТ [--yes]
+  coordinator admin account delete <учётная запись> --reason ТЕКСТ [--yes]
   coordinator admin device revoke <устройство> --reason ТЕКСТ [--yes]
   coordinator admin node list [--account <учётная запись>]
   coordinator admin node show <узел>
@@ -80,6 +82,7 @@ Future<int> runAdmin(
     ..addOption('reason')
     ..addOption('account')
     ..addOption('limit', defaultsTo: '50')
+    ..addOption('offset', defaultsTo: '0')
     ..addOption('days', defaultsTo: '7')
     ..addOption('hours', defaultsTo: '24');
   final ArgResults args;
@@ -112,6 +115,10 @@ Future<int> runAdmin(
 
   try {
     final result = switch (args.rest) {
+      ['account', 'list'] => await service.listAccounts(
+        limit: (int.tryParse(args.option('limit')!) ?? 50).clamp(1, 1000),
+        offset: (int.tryParse(args.option('offset')!) ?? 0).clamp(0, 1 << 31),
+      ),
       ['account', 'find', final q] => await service.findAccounts(q),
       ['account', 'show', final q] => await service.showAccount(q),
       ['account', 'block', final q] => await service.setBlocked(
@@ -123,6 +130,10 @@ Future<int> runAdmin(
         q,
         blocked: false,
         actor: actor('Разблокировать учётную запись $q'),
+      ),
+      ['account', 'delete', final q] => await service.deleteAccount(
+        q,
+        actor: actor('Удалить учётную запись $q со всеми данными'),
       ),
       ['device', 'revoke', final d] => await service.revokeDevice(
         d,

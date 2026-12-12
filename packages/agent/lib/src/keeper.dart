@@ -501,6 +501,63 @@ final class KeeperApi {
     }
   }
 
+  /// Переключить уже включённого хранителя на адрес координатора из
+  /// `config.json` (задача 8.1): остановить демон, переписать
+  /// `coordinator.url`/`ca` в `node.yaml`, запустить снова. Список ключей
+  /// подписанта прежнего координатора стирается — новый узел получает из
+  /// ответа на регистрацию. Фрагменты на диске остаются.
+  Future<Map<String, Object?>> retarget() async {
+    final s = settings;
+    if (s == null || !s.enabled) {
+      return const {'enabled': false, 'changed': false};
+    }
+    if (s.leaving) {
+      throw const ControlException(
+        'busy',
+        'идёт выход из роли: дождитесь конца переноса или отмените выход',
+      );
+    }
+    if (_busy) {
+      throw const ControlException('busy', 'роль хранителя уже меняется');
+    }
+    _busy = true;
+    try {
+      final config = _appConfig();
+      final coordinator = config.coordinator;
+      if (coordinator == null) {
+        throw const ControlException(
+          'no_coordinator',
+          'учётная запись без координатора',
+        );
+      }
+      final stopped = await _stopNode();
+      _writeNodeConfig(
+        s,
+        coordinator: coordinator,
+        ca: config.coordinatorCa,
+        keys: const [],
+      );
+      final start = await _startNode();
+      if (!start.started) _logStartFailure(start);
+      _log.info(
+        LogEvent('keeper_retargeted', {
+          'restarted': stopped,
+          'started': start.started,
+        }),
+      );
+      return {
+        'enabled': true,
+        'changed': true,
+        'restarted': stopped,
+        'started': start.started,
+        if (!start.started) 'reason': start.reason,
+        'nodeLog': ?start.log,
+      };
+    } finally {
+      _busy = false;
+    }
+  }
+
   /// Выключить роль: демон останавливается, фрагменты и ключи узла
   /// остаются. Выход с переносом фрагментов на другие узлы — `keeper.leave`
   /// (4.4.1): пока перенос идёт, роль не выключается, иначе узел продолжил

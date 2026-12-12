@@ -8,6 +8,7 @@ import 'package:core/src/chunking/fastcdc.dart';
 import 'package:core/src/crypto/account_keys.dart';
 import 'package:core/src/crypto/crypto_provider.dart';
 import 'package:core/src/format/durability.dart';
+import 'package:core/src/pipeline/garbage.dart';
 import 'package:core/src/pipeline/segment_encoder.dart';
 import 'package:core/src/pipeline/segment_packer.dart';
 import 'package:core/src/snapshot/exclude_rules.dart';
@@ -163,6 +164,7 @@ Future<BackupResult> runBackup({
   DurabilityParameters? params,
   SegmentEncoder? encoder,
   SegmentPlacer? placer,
+  SegmentReleaser? releaser,
   int maxInFlight = 2,
   String? hostname,
   List<String> tags = const [],
@@ -174,7 +176,15 @@ Future<BackupResult> runBackup({
   if (paths.isEmpty) throw ArgumentError('Нет путей для бэкапа');
   final token = cancel ?? CancellationToken();
   final watch = Stopwatch()..start();
-  final discarded = index.discardPendingSegments();
+  // Недописанные сегменты прошлого запуска уже размещены у координатора:
+  // освобождаем их (DeleteSegment), а не только забываем локально.
+  // [releaser] == null — старое поведение (тесты и локальные вызовы без
+  // координатора).
+  final discarded = await releasePendingSegments(
+    index: index,
+    fragments: fragments,
+    releaser: releaser,
+  );
   final catalog = SnapshotCatalog(
     crypto: crypto,
     manifestKey: keys.manifestKey,

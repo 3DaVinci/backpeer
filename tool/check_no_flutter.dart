@@ -23,6 +23,7 @@ const restrictedPackages = [
   'coordinator',
   'relay',
   'admin',
+  'control',
   'support',
   'test_vectors',
 ];

@@ -379,6 +379,7 @@ void main() {
     final current = '11' * 32;
     final laptop = '22' * 32;
     var revoked = false;
+    var server = 'https://coordinator.example';
     final agent = FakeProcess(
       status: agentStatus(),
       answer: (method, params) async {
@@ -386,7 +387,7 @@ void main() {
           case 'account.info':
             return {
               'configured': true,
-              'coordinator': 'https://coordinator.example',
+              'coordinator': server,
               'login': 'alice',
               'keyCopy': true,
               'deviceId': current,
@@ -422,6 +423,14 @@ void main() {
             return {'keyCopyUpdated': true, 'keyCopyUnknown': false};
           case 'account.key_copy':
             return {'keyCopy': params['enabled']};
+          case 'account.coordinator':
+            server = params['coordinator']! as String;
+            return {
+              'coordinator': server,
+              'changed': true,
+              'registered': true,
+              'deviceAdded': false,
+            };
         }
         return const {};
       },
@@ -480,5 +489,28 @@ void main() {
       'enabled': false,
     });
     expect(find.text('только по фразе'), findsOneWidget);
+
+    // Смена координатора: новый адрес уходит агенту, экран показывает его,
+    // а сообщение говорит, что учётная запись создана на новом сервере.
+    await tap(tester, find.text('Изменить'));
+    expect(find.text('Сменить сервер'), findsWidgets);
+    await enter(tester, 'coordinatorUrl', 'https://new.example');
+    await enter(tester, 'coordinatorPassword', strong);
+    await tap(tester, find.widgetWithText(FilledButton, 'Сменить сервер'));
+    expect(agent.calls.lastWhere((c) => c.$1 == 'account.coordinator').$2, {
+      'coordinator': 'https://new.example',
+      'login': 'alice',
+      'password': strong,
+    });
+    expect(find.text('https://new.example'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Учётная запись создана на новом сервере. '
+        'Прежние данные остались на старом.',
+      ),
+      findsOneWidget,
+    );
   });
 }

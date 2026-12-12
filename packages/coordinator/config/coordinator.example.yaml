@@ -59,6 +59,15 @@ placement:
   # Срок жизни талонов, минут (не больше 60 и предела подписанта).
   ticket_minutes: 30
 
+segments:
+  # Уборка размещённых, но не подтверждённых сегментов:
+  # бэкап упал после AllocateSegment и до CommitSegment. После срока
+  # сегмент удаляется, место освобождается, узлам назначается сверка.
+  allocated_enabled: true
+  allocated_ttl_hours: 24
+  allocated_tick_minutes: 10
+  allocated_batch: 100
+
 # Геоданные узлов для карты на сайте (задача С.3.5). Папка с CSV-файлами
 # DB-IP Lite (dbip-city-lite-*.csv или dbip-country-lite-*.csv, можно .gz).
 # Данные DB-IP Lite — CC BY 4.0, на сайте нужна ссылка на db-ip.com.

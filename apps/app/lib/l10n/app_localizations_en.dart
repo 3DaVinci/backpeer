@@ -415,6 +415,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverNone => 'No server';
 
   @override
+  String get serverChange => 'Change';
+
+  @override
+  String get serverChangeTitle => 'Change server';
+
+  @override
+  String get serverChangeBody =>
+      'The new address will be used by the backup agent and the keeper. Data on the previous server stays there and will not be visible here. If the account does not exist on the new server, it will be created again and the keeper will restart.';
+
+  @override
+  String get serverChangeUrl => 'New server address';
+
+  @override
+  String get serverChangeLogin => 'Sign-in name on the new server';
+
+  @override
+  String get serverChangeLoginHint =>
+      'The previous name; needed if the account does not exist on the new server yet.';
+
+  @override
+  String get serverLoginRequired =>
+      'Enter a sign-in name: the account does not exist on the new server.';
+
+  @override
+  String get serverDeviceRevoked =>
+      'This device is revoked on the new server: sign in by password or phrase.';
+
+  @override
+  String get serverChangeAction => 'Change server';
+
+  @override
+  String get serverSame => 'This address is already in use.';
+
+  @override
+  String get serverChanged =>
+      'Server changed: the backup agent and the keeper are switched.';
+
+  @override
+  String get serverChangedRegistered =>
+      'The account was created on the new server. Previous data stays on the old one.';
+
+  @override
+  String serverChangedKeeperError(String reason) {
+    return 'Server changed, but the keeper did not restart: $reason';
+  }
+
+  @override
+  String serverChangedIndexError(String reason) {
+    return 'Server changed, but snapshots are not read yet: $reason';
+  }
+
+  @override
   String get localModeHint =>
       'Account without a server: backup fragments go to folders on this computer. Use this mode for testing only.';
 

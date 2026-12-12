@@ -788,6 +788,90 @@ abstract class AppLocalizations {
   /// **'Без сервера'**
   String get serverNone;
 
+  /// No description provided for @serverChange.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменить'**
+  String get serverChange;
+
+  /// No description provided for @serverChangeTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить сервер'**
+  String get serverChangeTitle;
+
+  /// No description provided for @serverChangeBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый адрес будет использоваться агентом бэкапа и хранителем. Данные прежнего сервера останутся на нём и здесь видны не будут. Если учётной записи на новом сервере нет, она будет создана заново, а хранитель перезапустится.'**
+  String get serverChangeBody;
+
+  /// No description provided for @serverChangeUrl.
+  ///
+  /// In ru, this message translates to:
+  /// **'Адрес нового сервера'**
+  String get serverChangeUrl;
+
+  /// No description provided for @serverChangeLogin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Имя для входа на новом сервере'**
+  String get serverChangeLogin;
+
+  /// No description provided for @serverChangeLoginHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прежнее имя; нужно, если учётной записи на новом сервере ещё нет.'**
+  String get serverChangeLoginHint;
+
+  /// No description provided for @serverLoginRequired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Укажите имя для входа: учётной записи на новом сервере нет.'**
+  String get serverLoginRequired;
+
+  /// No description provided for @serverDeviceRevoked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Это устройство отозвано на новом сервере: войдите по паролю или фразе.'**
+  String get serverDeviceRevoked;
+
+  /// No description provided for @serverChangeAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить сервер'**
+  String get serverChangeAction;
+
+  /// No description provided for @serverSame.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этот адрес уже используется.'**
+  String get serverSame;
+
+  /// No description provided for @serverChanged.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер изменён: агент бэкапа и хранитель переключены.'**
+  String get serverChanged;
+
+  /// No description provided for @serverChangedRegistered.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учётная запись создана на новом сервере. Прежние данные остались на старом.'**
+  String get serverChangedRegistered;
+
+  /// No description provided for @serverChangedKeeperError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер изменён, но хранитель не перезапустился: {reason}'**
+  String serverChangedKeeperError(String reason);
+
+  /// No description provided for @serverChangedIndexError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сервер изменён, но снимки пока не прочитаны: {reason}'**
+  String serverChangedIndexError(String reason);
+
   /// No description provided for @localModeHint.
   ///
   /// In ru, this message translates to:

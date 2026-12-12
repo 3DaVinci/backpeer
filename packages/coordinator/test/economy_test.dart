@@ -32,7 +32,7 @@ void main() {
     addTearDown(testDb.drop);
     final db = Database.open(testDb.config);
     addTearDown(db.close);
-    expect(await Migrator(db).migrate(), 19);
+    expect(await Migrator(db).migrate(), 20);
 
     final client = _id(1);
     final keeper = _id(2);

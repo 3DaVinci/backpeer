@@ -85,12 +85,13 @@ jobs:
       - name: Убрать приложение из workspace
         shell: bash
         run: |
-          # Flutter SDK для Linux ARM64 не выпускается, а apps/app — часть
-          # workspace. Для Dart-пакетов это единственная помеха.
+          # Flutter SDK для Linux ARM64 не выпускается, а apps/app и
+          # apps/control — часть workspace. Для Dart-пакетов это помеха.
           python3 - <<'PY'
           p = 'pubspec.yaml'
           s = open(p, encoding='utf-8').read()
           s = s.replace("  - apps/app\n", "")
+          s = s.replace("  - apps/control\n", "")
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - name: Зависимости
@@ -167,6 +168,7 @@ jobs:
           p = 'pubspec.yaml'
           s = open(p, encoding='utf-8').read()
           s = s.replace("  - apps/app\n", "")
+          s = s.replace("  - apps/control\n", "")
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - name: Зависимости
@@ -300,6 +302,36 @@ jobs:
           path: |
             build/packages/*.exe
             build/packages/SHA256SUMS
+          retention-days: 14
+
+  control:
+    name: control (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, target: linux }
+          - { name: macOS, os: macos-latest, target: macos }
+          - { name: Windows, os: windows-latest, target: windows }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          linux-deps: "true"
+      - name: Сборка приложения оператора
+        working-directory: apps/control
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: ${{ matrix.target == 'macos' && 'NO' || 'YES' }}
+        run: flutter build ${{ matrix.target }} --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backpeer-control-${{ matrix.name }}
+          path: |
+            apps/control/build/linux/x64/release/bundle/
+            apps/control/build/macos/Build/Products/Release/BackpeerControl.app
+            apps/control/build/windows/x64/runner/Release/
+          if-no-files-found: ignore
           retention-days: 14
 
   app:

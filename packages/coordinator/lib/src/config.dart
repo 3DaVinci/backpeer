@@ -9,6 +9,7 @@ import 'package:coordinator/src/nodes/rendezvous.dart';
 import 'package:coordinator/src/placement/placement_policy.dart';
 import 'package:coordinator/src/relay/relay_policy.dart';
 import 'package:coordinator/src/repair/repair_service.dart';
+import 'package:coordinator/src/segments/allocated_gc.dart';
 import 'package:coordinator/src/stats/network_stats.dart';
 import 'package:logging/logging.dart';
 import 'package:yaml/yaml.dart';
@@ -91,6 +92,7 @@ final class CoordinatorConfig {
     this.channels = const ChannelPolicy(),
     this.rendezvous = const RendezvousPolicy(),
     this.placement = const PlacementPolicy(),
+    this.segments = const AllocatedSegmentPolicy(),
     this.relay = const RelayPolicy(),
     this.audits = const AuditPolicy(),
     this.repair = const RepairPolicy(),
@@ -194,6 +196,10 @@ final class CoordinatorConfig {
     'placement.ticket_minutes',
     'placement.distinct_subnets',
     'placement.candidates_cache_ms',
+    'segments.allocated_enabled',
+    'segments.allocated_ttl_hours',
+    'segments.allocated_tick_minutes',
+    'segments.allocated_batch',
     'relay.servers',
     'relay.pass_key_file',
     'relay.pass_minutes',
@@ -282,6 +288,10 @@ final class CoordinatorConfig {
   /// Размещение: пороги доступности и репутации, испытательный срок,
   /// срок талонов.
   final PlacementPolicy placement;
+
+  /// Уборка размещённых, но не подтверждённых сегментов: срок и период
+  /// прохода.
+  final AllocatedSegmentPolicy segments;
 
   /// Relay: серверы, ключ пропусков, пределы трафика.
   final RelayPolicy relay;
@@ -483,6 +493,7 @@ final class _Reader {
         perMinute: _int('relay.per_minute', 1, 10000) ?? relay.perMinute,
       ),
       audits: _audits(ap),
+      segments: _segments(),
       repair: _repair(),
       economy: EconomyPolicy(
         dataCreditsPerTbMonth:
@@ -574,6 +585,23 @@ final class _Reader {
     if (minutes != null) return Duration(minutes: minutes);
     final hours = _int('${key}_hours', minHours ?? minMinutes, hoursMax);
     return Duration(hours: hours ?? fallback.inHours);
+  }
+
+  AllocatedSegmentPolicy _segments() {
+    const sp = AllocatedSegmentPolicy();
+    return AllocatedSegmentPolicy(
+      enabled: _bool('segments.allocated_enabled') ?? sp.enabled,
+      ttl: Duration(
+        hours:
+            _int('segments.allocated_ttl_hours', 1, 24 * 365) ?? sp.ttl.inHours,
+      ),
+      tick: Duration(
+        minutes:
+            _int('segments.allocated_tick_minutes', 1, 24 * 60) ??
+            sp.tick.inMinutes,
+      ),
+      batch: _int('segments.allocated_batch', 1, 1000) ?? sp.batch,
+    );
   }
 
   RepairPolicy _repair() {

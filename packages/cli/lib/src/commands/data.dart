@@ -65,6 +65,7 @@ final class BackupCommand extends CliCommand {
         fragments: session.fragments,
         objects: session.objects,
         placer: session.placer,
+        releaser: session.releaser,
         paths: [for (final p in paths) Directory(p).absolute.path],
         deviceId: config.deviceId,
         excludes: ExcludeRules([

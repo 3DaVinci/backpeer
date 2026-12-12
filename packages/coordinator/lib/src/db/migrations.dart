@@ -534,6 +534,13 @@ const List<Migration> schemaMigrations = [
     // после — запрещены; сохранённые данные не удаляются никогда.
     'ALTER TABLE credit_accounts ADD COLUMN negative_since timestamptz',
   ]),
+  Migration(20, 'уборка размещённых сегментов', [
+    // Уборка `segments.state = 0` по сроку: выборка старых
+    // размещённых сегментов не должна читать всю таблицу.
+    '''
+    CREATE INDEX segments_allocated ON segments (allocated_at)
+      WHERE state = 0''',
+  ]),
 ];
 
 /// Схема базы новее, чем знает программа, или список миграций неверен.

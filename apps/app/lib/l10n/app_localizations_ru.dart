@@ -418,6 +418,58 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverNone => 'Без сервера';
 
   @override
+  String get serverChange => 'Изменить';
+
+  @override
+  String get serverChangeTitle => 'Сменить сервер';
+
+  @override
+  String get serverChangeBody =>
+      'Новый адрес будет использоваться агентом бэкапа и хранителем. Данные прежнего сервера останутся на нём и здесь видны не будут. Если учётной записи на новом сервере нет, она будет создана заново, а хранитель перезапустится.';
+
+  @override
+  String get serverChangeUrl => 'Адрес нового сервера';
+
+  @override
+  String get serverChangeLogin => 'Имя для входа на новом сервере';
+
+  @override
+  String get serverChangeLoginHint =>
+      'Прежнее имя; нужно, если учётной записи на новом сервере ещё нет.';
+
+  @override
+  String get serverLoginRequired =>
+      'Укажите имя для входа: учётной записи на новом сервере нет.';
+
+  @override
+  String get serverDeviceRevoked =>
+      'Это устройство отозвано на новом сервере: войдите по паролю или фразе.';
+
+  @override
+  String get serverChangeAction => 'Сменить сервер';
+
+  @override
+  String get serverSame => 'Этот адрес уже используется.';
+
+  @override
+  String get serverChanged =>
+      'Сервер изменён: агент бэкапа и хранитель переключены.';
+
+  @override
+  String get serverChangedRegistered =>
+      'Учётная запись создана на новом сервере. Прежние данные остались на старом.';
+
+  @override
+  String serverChangedKeeperError(String reason) {
+    return 'Сервер изменён, но хранитель не перезапустился: $reason';
+  }
+
+  @override
+  String serverChangedIndexError(String reason) {
+    return 'Сервер изменён, но снимки пока не прочитаны: $reason';
+  }
+
+  @override
   String get localModeHint =>
       'Учётная запись без сервера: фрагменты бэкапа — в папках на этом компьютере. Такой режим годится только для проверки.';
 

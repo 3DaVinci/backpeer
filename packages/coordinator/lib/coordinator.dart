@@ -63,6 +63,7 @@ export 'src/rpc/database_service.dart';
 export 'src/rpc/errors.dart';
 export 'src/rpc/methods.dart';
 export 'src/rpc/service.dart';
+export 'src/segments/allocated_gc.dart';
 export 'src/segments/backup_health.dart';
 export 'src/segments/segment_service.dart';
 export 'src/server.dart';

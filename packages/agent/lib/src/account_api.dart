@@ -22,11 +22,33 @@ typedef WithKeys = Future<Map<String, Object?>> Function(
 /// Ключи создаёт и хранит агент; приложение видит только фразу — чтобы
 /// показать её пользователю.
 final class AccountApi {
-  new({required this.ops, required this.adopt, required this.withKeys});
+  new({
+    required this.ops,
+    required this.adopt,
+    required this.withKeys,
+    this.retargetKeeper,
+    this.onSwitchStart,
+    this.onSwitchEnd,
+    this.jobActive,
+  });
 
   final AccountOps ops;
   final AdoptKeys adopt;
   final WithKeys withKeys;
+
+  /// Переключить хранителя на адрес из `config.json` и перезапустить его
+  /// (задача 8.1). `null` — хранителя нет.
+  final Future<Map<String, Object?>> Function()? retargetKeeper;
+
+  /// Начало смены координатора: агент проверяет, что нет задания, и
+  /// останавливает расписание. Может бросить [ControlException] `busy`.
+  final void Function()? onSwitchStart;
+
+  /// Конец смены координатора: вернуть расписание.
+  final void Function()? onSwitchEnd;
+
+  /// Идёт задание бэкапа, проверки или восстановления.
+  final bool Function()? jobActive;
 
   static final _log = Logger('agent.account');
 
@@ -57,6 +79,9 @@ final class AccountApi {
         'account.revoke' => await _revoke(params),
         'account.passwd' => await _exclusive(() => _passwd(params)),
         'account.key_copy' => await _exclusive(() => _keyCopy(params)),
+        'account.coordinator' => await _exclusive(
+          () => _switchCoordinator(params),
+        ),
         _ => throw ControlException(
           'unknown_method',
           'неизвестный метод $method',
@@ -410,6 +435,80 @@ final class AccountApi {
     );
     _log.info(LogEvent('key_copy_changed', {'enabled': enabled}));
     return {'keyCopy': enabled};
+  }
+
+  /// Смена адреса координатора (задача 8.1): учётная запись продолжает
+  /// работать там же, где уже есть, иначе регистрируется заново; хранитель
+  /// переключается и перезапускается. Прежние данные остаются на прежнем
+  /// координаторе и в приложении больше не видны.
+  Future<Map<String, Object?>> _switchCoordinator(
+    Map<String, Object?> params,
+  ) async {
+    _requireAccount();
+    if (jobActive?.call() ?? false) {
+      throw const ControlException(
+        'busy',
+        'идёт задание: дождитесь его конца или отмените',
+      );
+    }
+    final config = AppConfig.load(ops.home);
+    final url = _required<String>(params, 'coordinator').trim();
+    if (url.isEmpty) {
+      throw const ControlException('bad_request', 'coordinator: нужен адрес');
+    }
+    // УЦ прежнего стенда сохраняется, если новый не передан явно.
+    final ca = params.containsKey('ca')
+        ? _optional<String>(params, 'ca')
+        : config.coordinatorCa;
+    onSwitchStart?.call();
+    try {
+      final result = await ops.switchCoordinator(
+        config,
+        _required<String>(params, 'password'),
+        url: url,
+        ca: ca,
+        login: _optional<String>(params, 'login'),
+      );
+      Map<String, Object?>? keeper;
+      String? keeperError;
+      if (result.changed) {
+        try {
+          keeper = await retargetKeeper?.call();
+          if (keeper case {'enabled': true, 'started': false}) {
+            keeperError = switch (keeper['reason']) {
+              'node_not_found' =>
+                'программа хранителя не найдена рядом с приложением',
+              _ => 'хранитель не запустился',
+            };
+          }
+        } on ControlException catch (e) {
+          keeperError = e.message;
+        } on Object catch (e) {
+          keeperError = '$e';
+        }
+      }
+      _log.info(
+        LogEvent('coordinator_changed', {
+          'changed': result.changed,
+          'registered': result.registered,
+          'keeper': keeperError == null && keeper != null,
+        }),
+      );
+      return {
+        'coordinator': config.coordinator,
+        'changed': result.changed,
+        'registered': result.registered,
+        'deviceAdded': result.deviceAdded,
+        'indexes': ?result.indexes,
+        'segments': ?result.segments,
+        'unreadable': ?result.unreadable,
+        'indexError': ?result.indexError,
+        'keeper': ?keeper,
+        'keeperError': ?keeperError,
+      };
+    } finally {
+      onSwitchEnd?.call();
+    }
   }
 
   void _requireAccount() {

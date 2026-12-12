@@ -1,3 +1,7 @@
+## 0.0.13-dev.2
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
 ## 0.0.13-dev.1
 
  - Bump version to keep all packages in the workspace in lockstep.

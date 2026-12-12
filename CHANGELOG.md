@@ -3,6 +3,70 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-12
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`agent` - `v0.0.13-dev.2`](#agent---v0013-dev2)
+ - [`app` - `v0.0.13-dev.2`](#app---v0013-dev2)
+ - [`backpeer_control` - `v0.0.13-dev.2`](#backpeer_control---v0013-dev2)
+ - [`cli` - `v0.0.13-dev.2`](#cli---v0013-dev2)
+ - [`control` - `v0.0.13-dev.2`](#control---v0013-dev2)
+ - [`coordinator` - `v0.0.13-dev.2`](#coordinator---v0013-dev2)
+ - [`core` - `v0.0.13-dev.2`](#core---v0013-dev2)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `admin` - `v0.0.13-dev.2`
+ - `bench` - `v0.0.13-dev.2`
+ - `daemon_kit` - `v0.0.13-dev.2`
+ - `node` - `v0.0.13-dev.2`
+ - `protocol` - `v0.0.13-dev.2`
+ - `relay` - `v0.0.13-dev.2`
+ - `support` - `v0.0.13-dev.2`
+ - `test_vectors` - `v0.0.13-dev.2`
+
+---
+
+#### `agent` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `app` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `backpeer_control` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `cli` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `control` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `coordinator` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+#### `core` - `v0.0.13-dev.2`
+
+ - **FIX**(coordinator,core): уборка размещённых без подтверждения сегментов.
+
+
 ## 2026-12-11
 
 ### Changes

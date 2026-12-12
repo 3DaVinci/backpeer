@@ -1,3 +1,7 @@
+## 0.0.13-dev.2
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 0.0.13-dev.1
 
  - **FIX**(node): embed and verify release version in Docker builds.

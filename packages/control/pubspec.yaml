@@ -1,6 +1,6 @@
 name: control
 description: "Клиент управления координатором Backpeer по SSH: команды coordinator admin и разбор их JSON-вывода."
-version: 0.0.13-dev.2
+version: 0.0.13
 publish_to: none
 resolution: workspace
 

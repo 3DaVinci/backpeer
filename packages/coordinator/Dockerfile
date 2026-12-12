@@ -19,7 +19,7 @@ COPY pubspec.yaml pubspec.lock ./
 COPY packages ./packages
 # В рабочем пространстве есть приложение Flutter и замеры: им нужен
 # Flutter SDK, координатору — нет.
-RUN sed -i '/apps\/app/d; /prototypes\/bench/d' pubspec.yaml \
+RUN sed -i '/apps\/app/d; /apps\/control/d; /prototypes\/bench/d' pubspec.yaml \
  && dart pub get
 WORKDIR /src/packages/coordinator
 RUN dart build cli -t bin/coordinator.dart -o /out/coordinator \

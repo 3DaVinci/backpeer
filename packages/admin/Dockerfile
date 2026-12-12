@@ -26,7 +26,7 @@ COPY pubspec.yaml pubspec.lock ./
 COPY packages ./packages
 # В рабочем пространстве есть приложение Flutter и замеры: им нужен
 # Flutter SDK, панели — нет.
-RUN sed -i '/apps\/app/d; /prototypes\/bench/d' pubspec.yaml \
+RUN sed -i '/apps\/app/d; /apps\/control/d; /prototypes\/bench/d' pubspec.yaml \
  && dart pub get
 WORKDIR /src/packages/admin
 RUN dart build cli -t bin/admin.dart -o /out/admin

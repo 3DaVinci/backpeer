@@ -21,7 +21,7 @@ WORKDIR /src
 COPY pubspec.yaml pubspec.lock ./
 COPY packages ./packages
 # Приложению Flutter и замерам нужен Flutter SDK, узлу — нет.
-RUN sed -i '/apps\/app/d; /prototypes\/bench/d' pubspec.yaml \
+RUN sed -i '/apps\/app/d; /apps\/control/d; /prototypes\/bench/d' pubspec.yaml \
  && dart pub get
 COPY tool/build_exe.dart tool/build_exe.dart
 ARG CI_COMMIT_SHORT_SHA=unknown

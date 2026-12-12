@@ -18,7 +18,7 @@ WORKDIR /src
 COPY pubspec.yaml pubspec.lock ./
 COPY packages ./packages
 # Приложению Flutter и замерам нужен Flutter SDK, CLI — нет.
-RUN sed -i '/apps\/app/d; /prototypes\/bench/d' pubspec.yaml \
+RUN sed -i '/apps\/app/d; /apps\/control/d; /prototypes\/bench/d' pubspec.yaml \
  && dart pub get
 WORKDIR /src/packages/cli
 RUN dart build cli -t bin/cli.dart -o /out/cli

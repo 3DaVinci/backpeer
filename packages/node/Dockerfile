@@ -10,7 +10,7 @@
 # Настройки — переменные FS_NODE_* (docs/ops/node.md, раздел «Docker»).
 # Бандл `dart build cli` требует glibc 2.34+, поэтому основа — Debian 12.
 
-ARG DART_VERSION=3.14.2
+ARG DART_VERSION=3.14.3
 
 FROM dart:${DART_VERSION} AS build
 # Хук пакета sodium собирает libsodium из исходников.

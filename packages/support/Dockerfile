@@ -7,7 +7,7 @@
 # /var/lib/backpeer-support. Наружу API не публикуется: панель ходит по
 # приватной сети compose.
 
-ARG DART_VERSION=3.14.2
+ARG DART_VERSION=3.14.3
 
 FROM dart:${DART_VERSION} AS build
 # Хук пакета sodium собирает libsodium из исходников.

@@ -25,8 +25,9 @@ enum SegmentState {
   /// Сохранён: загружено больше t фрагментов.
   stored,
 
-  /// Сохранён, но живых фрагментов не больше порога ремонта t — в
-  /// очереди ремонта (`LiveFragments`, задача 4.3.1).
+  /// Сохранён, но живых фрагментов не больше порога ремонта t или есть
+  /// повреждённый фрагмент — в очереди ремонта (`LiveFragments`, задача
+  /// 4.3.1).
   needsRepair,
 }
 
@@ -270,15 +271,15 @@ final class SegmentService {
               WHERE account_id = @a:bytea AND segment_id = @g:bytea'''),
           parameters: {'a': accountId, 'g': segmentId, 'now': now},
         );
-        // Живые — сохранённые на узлах в сети (4.3.1); не больше t —
-        // сегмент в очереди ремонта.
+        // Живые — сохранённые на узлах в сети (4.3.1); не больше t или
+        // есть повреждённый — сегмент в очереди ремонта.
         final live = await LiveFragments.recountSegment(
           tx,
           accountId,
           segmentId,
           now,
         );
-        return live != null && live.live <= t
+        return live != null && (live.live <= t || live.damaged > 0)
             ? SegmentState.needsRepair
             : SegmentState.stored;
       }),

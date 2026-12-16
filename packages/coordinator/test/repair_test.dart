@@ -117,6 +117,23 @@ void main() {
     return (id: segmentId, fragments: fragments, holders: holders);
   }
 
+  /// Отмечает фрагмент [index] сегмента [s] повреждённым, как это делает
+  /// узел после проверки целостности.
+  Future<void> damageFragment(
+    ({Uint8List id, List<Fragment> fragments, List<int> holders}) s,
+    int index,
+  ) => h
+      .call(
+        'ReportDamagedFragments',
+        pb.ReportDamagedFragmentsRequest(
+          fragmentIds: [s.fragments[index].header.fragmentId(h.crypto)],
+        ),
+        pb.ReportDamagedFragmentsResponse.fromBuffer,
+        key: nodes[s.holders[index]],
+        ip: '198.51.${s.holders[index]}.10',
+      )
+      .then((_) {});
+
   Future<({int live, int state, DateTime? since})> segment(
     Uint8List segmentId,
   ) async {
@@ -188,8 +205,12 @@ void main() {
         key: nodes[a.holders[3]],
         ip: '198.51.${a.holders[3]}.10',
       );
-      expect((await segment(a.id)).live, 19);
+      final damagedSegment = await segment(a.id);
+      expect(damagedSegment.live, 19);
+      expect(damagedSegment.state, 2, reason: 'повреждённый — в очереди');
+      expect(damagedSegment.since, isNotNull);
       expect((await segment(b.id)).live, 20, reason: 'другой сегмент');
+      expect((await segment(b.id)).state, 1);
     });
 
     test('второй провал аудита — фрагмент потерян, живых меньше', () async {
@@ -283,6 +304,40 @@ void main() {
       expect(lives(await eager.queue()), [11, 16]);
       expect(lives(await eager.queue(limit: 1)), [11]);
     });
+
+    test(
+      'повреждённый с запасом ждёт damage-отсрочку, на пороге — ленивую',
+      () async {
+        final above = await storeSegment(16);
+        await damageFragment(above, 5);
+        final atThreshold = await storeSegment(
+          17,
+          stored: List.generate(17, (i) => i),
+        );
+        await damageFragment(atThreshold, 5);
+
+        expect((await segment(above.id)).live, 19);
+        expect((await segment(atThreshold.id)).live, 16);
+        final q = repairService();
+        expect(await q.queue(), isEmpty, reason: 'оба ещё ждут');
+
+        h.clock.advance(const RepairPolicy().lazyDelay);
+        expect(
+          [for (final c in await q.queue()) c.segmentId],
+          [atThreshold.id],
+          reason: 'на пороге сработала ленивая пауза',
+        );
+
+        h.clock.advance(
+          const RepairPolicy().damagedDelay - const RepairPolicy().lazyDelay,
+        );
+        expect(
+          [for (final c in await q.queue()) c.live],
+          [16, 19],
+          reason: 'с запасом — через 7 суток после повреждения',
+        );
+      },
+    );
 
     test('предел заданий и трафика за час', () async {
       final a = await storeSegment(14, stored: List.generate(12, (i) => i));
@@ -505,6 +560,38 @@ void main() {
       await h.heartbeat(nodes[s.holders[4]], ip: '198.51.${s.holders[4]}.10');
       expect((await segment(s.id)).live, 20);
     });
+
+    test(
+      'повреждённый с запасом ремонтируется через repair.damaged, не раньше',
+      () async {
+        final s = await storeSegment(26);
+        const index = 6;
+        await damageFragment(s, index);
+        await healthy();
+        final repair = repairService()..channels = channels;
+        expect(await repair.runOnce(), 0, reason: 'ждёт 7 суток');
+        expect(channels.repairs, isEmpty);
+
+        h.clock.advance(const RepairPolicy().damagedDelay);
+        await beatAll();
+        await healthy();
+        expect(await repair.runOnce(), 1);
+        final (_, c) = channels.repairs.single;
+        expect(c.sources, hasLength(19));
+        expect([for (final p in c.targets) p.index], [index]);
+        expect(c.sources.where((p) => nodeOf(p) == s.holders[index]), isEmpty);
+        expect(await repair.runOnce(), 0, reason: 'задание уже идёт');
+
+        await execute(channels.repairs.single);
+        await repair.runOnce();
+        expect(await segment(s.id), (live: 20, state: 1, since: null));
+        expect((await holdersNow(s.id))[index], isNot(s.holders[index]));
+        final [done as int] = (await h.db.run(
+          (x) => x.execute('SELECT state FROM repair_jobs'),
+        )).single;
+        expect(done, RepairJobState.done.index);
+      },
+    );
 
     test('меньше живых — раньше в работу', () async {
       final at16 = await storeSegment(21, stored: List.generate(16, (i) => i));

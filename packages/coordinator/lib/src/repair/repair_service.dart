@@ -26,6 +26,7 @@ final class RepairPolicy {
     this.offline = const Duration(hours: 72),
     this.lazyMargin = 0,
     this.lazyDelay = const Duration(hours: 12),
+    this.damagedDelay = const Duration(days: 7),
     this.maxJobs = 16,
     this.maxBytesPerHour = 50 * 1000 * 1000 * 1000,
     this.retryDelay = const Duration(minutes: 10),
@@ -52,6 +53,13 @@ final class RepairPolicy {
   /// [lazyDelay] = 0 — без ленивого ремонта.
   final int lazyMargin;
   final Duration lazyDelay;
+
+  /// Сегмент с повреждённым фрагментом и живыми больше порога t ждёт
+  /// [damagedDelay] после обнаружения повреждения: один повреждённый
+  /// фрагмент ещё не требует срочного ремонта, но и сам не восстановится.
+  /// Когда живых становится не больше t, действует обычный порог с
+  /// [lazyDelay]. 0 — ремонт такого сегмента сразу.
+  final Duration damagedDelay;
 
   /// Заданий одновременно на координатор.
   final int maxJobs;
@@ -1351,9 +1359,11 @@ final class RepairService {
   static RpcException _bad(String message) =>
       RpcException(pb.ErrorCode.ERROR_CODE_BAD_REQUEST, message);
 
-  /// Сегменты, которым пора в ремонт, по приоритету: живых не больше
-  /// порога, нет действующего задания, не ждут повтора, ленивые — после
-  /// [RepairPolicy.lazyDelay]. Порядок — по индексу `segments_live`.
+  /// Сегменты, которым пора в ремонт, по приоритету: живых меньше
+  /// порога или на пороге после [RepairPolicy.lazyDelay], повреждённый
+  /// при живых больше порога — после [RepairPolicy.damagedDelay], нет
+  /// действующего задания, не ждут повтора. Порядок — по индексу
+  /// `segments_live`.
   Future<List<RepairCandidate>> queue({int limit = 100}) async {
     final now = _clock();
     final rows = await _db.run(
@@ -1366,7 +1376,11 @@ final class RepairService {
               AND (g.repair_retry_at IS NULL
                    OR g.repair_retry_at <= @now:timestamptz)
               AND (g.live < g.repair_threshold - @margin:int4
-                   OR g.repair_since <= @lazy:timestamptz)
+                   OR (g.live <= g.repair_threshold
+                       AND g.repair_since <= @lazy:timestamptz)
+                   OR (g.live > g.repair_threshold
+                       AND g.damaged_since IS NOT NULL
+                       AND g.damaged_since <= @damaged:timestamptz))
               AND NOT EXISTS (
                 SELECT 1 FROM repair_jobs j
                   WHERE j.account_id = g.account_id
@@ -1377,6 +1391,7 @@ final class RepairService {
           'now': now,
           'margin': policy.lazyMargin,
           'lazy': now.subtract(policy.lazyDelay),
+          'damaged': now.subtract(policy.damagedDelay),
           'limit': limit,
         },
       ),

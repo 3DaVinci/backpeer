@@ -541,6 +541,46 @@ const List<Migration> schemaMigrations = [
     CREATE INDEX segments_allocated ON segments (allocated_at)
       WHERE state = 0''',
   ]),
+  Migration(21, 'ремонт повреждённых фрагментов', [
+    // Сегмент с повреждённым фрагментом сразу в очереди ремонта, не
+    // дожидаясь порога t (protocol.md, раздел 4.14). Отметки повреждения
+    // уже могли быть в базе до этой версии — переводим такие сегменты в
+    // очередь без ожидания нового отчёта узла.
+    '''
+    UPDATE segments g
+      SET state = 2,
+          repair_since = coalesce(g.repair_since, now())
+      WHERE g.state <> 0
+        AND EXISTS (
+          SELECT 1 FROM fragments f
+           WHERE f.account_id = g.account_id
+             AND f.segment_id = g.segment_id
+             AND f.stored AND f.damaged_at IS NOT NULL)''',
+  ]),
+  Migration(22, 'отсрочка ремонта повреждённых фрагментов', [
+    // Повреждённый сегмент с живыми больше порога ремонта ждёт
+    // repair.damaged_hours (по умолчанию 7 суток) с обнаружения
+    // повреждения; для порога t и ниже остаётся ленивая пауза
+    // (protocol.md, раздел 4.14).
+    'ALTER TABLE segments ADD COLUMN damaged_since timestamptz',
+    '''
+    UPDATE segments g
+      SET damaged_since = c.damaged_since,
+          state = 2,
+          repair_since = CASE
+            WHEN g.live > g.repair_threshold
+              THEN coalesce(c.damaged_since, g.repair_since)
+            ELSE coalesce(g.repair_since, c.damaged_since)
+          END
+      FROM (
+        SELECT account_id, segment_id, min(damaged_at) AS damaged_since
+          FROM fragments
+         WHERE stored AND damaged_at IS NOT NULL
+         GROUP BY account_id, segment_id) c
+      WHERE g.account_id = c.account_id
+        AND g.segment_id = c.segment_id
+        AND g.state <> 0''',
+  ]),
 ];
 
 /// Схема базы новее, чем знает программа, или список миграций неверен.

@@ -127,6 +127,16 @@ segments:
     );
   });
 
+  test('отсрочка ремонта повреждённых фрагментов', () {
+    expect(const RepairPolicy().damagedDelay, const Duration(days: 7));
+    final yaml = CoordinatorConfig.parse('repair:\n  damaged_hours: 48\n', {});
+    expect(yaml.repair.damagedDelay, const Duration(hours: 48));
+    final env = CoordinatorConfig.parse('', {
+      'FS_COORDINATOR_REPAIR_DAMAGED_MINUTES': '5',
+    });
+    expect(env.repair.damagedDelay, const Duration(minutes: 5));
+  });
+
   test('сводка о сети и geoip (С.3.5)', () {
     final c = CoordinatorConfig.parse('''
 stats:

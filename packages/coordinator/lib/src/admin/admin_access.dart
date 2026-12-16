@@ -89,7 +89,9 @@ abstract final class AdminAccess {
           'GRANT SELECT (login_hash) ON login_attempts TO $role',
           'GRANT SELECT (node_id) ON node_uptime TO $role',
           // Пересчёт живых фрагментов после удаления узла.
-          'GRANT UPDATE (live, state, repair_since) ON segments TO $role',
+          '''
+            GRANT UPDATE (live, state, repair_since, damaged_since)
+              ON segments TO $role''',
           // На случай прав, выданных вручную: журнал роль не меняет.
           'REVOKE UPDATE, DELETE, TRUNCATE ON admin_audit FROM $role',
         ]) {

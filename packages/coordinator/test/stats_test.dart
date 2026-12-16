@@ -136,7 +136,7 @@ void main() {
 
     final body = await json(response);
     expect(body['schema'], 1);
-    expect(body['hosts'], {'available': 3, 'known': 3});
+    expect(body['hosts'], {'online': 3, 'available': 3, 'known': 3});
     expect(body['space'], {
       'freeBytes': 900 + 1800 + 500,
       'capacityBytes': 3500,
@@ -211,11 +211,39 @@ void main() {
 
   test('ушедший узел пропадает из сводки', () async {
     await node('1.0.0.7');
-    expect((await json(await get()))['hosts'], {'available': 1, 'known': 1});
+    expect((await json(await get()))['hosts'], {
+      'online': 1,
+      'available': 1,
+      'known': 1,
+    });
     h.clock.advance(const Duration(minutes: 16));
     final body = await json(await get());
-    expect(body['hosts'], {'available': 0, 'known': 1});
+    expect(body['hosts'], {'online': 0, 'available': 0, 'known': 1});
     expect(body['countries'], isEmpty);
+  });
+
+  test('исключённый узел остаётся в сети, но не доступен для '
+      'размещения', () async {
+    final keeper = await node('1.0.0.7', used: 100);
+    await node('2.0.0.9', capacity: 2000, used: 200);
+    // Исключённый из размещения узел по-прежнему держит фрагменты и
+    // отвечает клиентам: в сводке он в сети, но не в числе доступных.
+    await h.db.run(
+      (s) => s.execute(
+        Sql.named('''
+          UPDATE nodes SET excluded_at = @t:timestamptz,
+                 excluded_reason = 'тест'
+           WHERE node_id = @n:bytea'''),
+        parameters: {'t': h.clock.now, 'n': keeper.publicKey},
+      ),
+    );
+    final body = await json(await get());
+    expect(body['hosts'], {'online': 2, 'available': 1, 'known': 2});
+    expect(body['space'], {'freeBytes': 900 + 1800, 'capacityBytes': 3000});
+    expect(body['countries'], [
+      {'code': 'AU', 'hosts': 1},
+      {'code': 'DE', 'hosts': 1},
+    ]);
   });
 
   test('heartbeat с другого адреса переносит узел на карте', () async {

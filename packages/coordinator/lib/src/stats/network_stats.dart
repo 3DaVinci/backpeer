@@ -40,6 +40,11 @@ final class StatsPolicy {
 /// Публичная сводка о сети: сколько узлов на связи, сколько у них места,
 /// сколько данных хранится и где узлы (geoip).
 ///
+/// В сети — любой узел со свежим heartbeat: исключённый из размещения или
+/// объявивший выход тоже держит фрагменты и отвечает клиентам, поэтому в
+/// картине сети он есть. Отдельно считается `available` — те из узлов в
+/// сети, кому координатор ещё может выдать новые фрагменты.
+///
 /// Все числа — только сводные. Список узлов, их адреса и учётные записи
 /// наружу не отдаются: сайт показывает общую картину (модель угроз, К-2).
 final class NetworkStatsService {
@@ -80,9 +85,17 @@ final class NetworkStatsService {
   }
 
   Future<Map<String, Object?>> _compute(DateTime now) => _db.run((s) async {
-    final online = now.subtract(onlineWindow);
+    final since = now.subtract(onlineWindow);
+    // `online` — узлы, которые сейчас на связи, включая исключённые из
+    // размещения и объявившие выход: они держат чужие фрагменты и отвечают
+    // клиентам, поэтому в публичной картине сети они есть. `available` —
+    // те из них, кому координатор ещё может выдавать новые фрагменты
+    // (исключённые и уходящие — нет). Сайт показывает первое число, а
+    // второе — пояснением: иначе исключённый узел пропадал бы из сети,
+    // хотя он на связи.
     final [
       known as int,
+      online as int,
       available as int,
       capacity as int,
       used as int,
@@ -91,25 +104,21 @@ final class NetworkStatsService {
       Sql.named('''
         SELECT count(*),
                count(*) FILTER (
+                 WHERE last_heartbeat_at >= @o:timestamptz),
+               count(*) FILTER (
                  WHERE last_heartbeat_at >= @o:timestamptz
                    AND excluded_at IS NULL
                    AND leaving_at IS NULL),
                coalesce(sum(capacity_bytes) FILTER (
-                 WHERE last_heartbeat_at >= @o:timestamptz
-                   AND excluded_at IS NULL
-                   AND leaving_at IS NULL), 0)::int8,
+                 WHERE last_heartbeat_at >= @o:timestamptz), 0)::int8,
                coalesce(sum(used_bytes) FILTER (
-                 WHERE last_heartbeat_at >= @o:timestamptz
-                   AND excluded_at IS NULL
-                   AND leaving_at IS NULL), 0)::int8,
+                 WHERE last_heartbeat_at >= @o:timestamptz), 0)::int8,
                coalesce(sum(
                  coalesce(free_bytes, capacity_bytes - used_bytes)) FILTER (
                  WHERE last_heartbeat_at >= @o:timestamptz
-                   AND excluded_at IS NULL
-                   AND leaving_at IS NULL
                    AND capacity_bytes >= used_bytes), 0)::int8
           FROM nodes WHERE removed_at IS NULL'''),
-      parameters: {'o': online},
+      parameters: {'o': since},
     )).single;
     // Объём данных пользователей — по сохранённым сегментам: сегмент
     // восстанавливается из k тел фрагментов, поэтому до избыточности он
@@ -123,34 +132,34 @@ final class NetworkStatsService {
           FROM segments WHERE state <> 0'''),
       parameters: {'h': FragmentHeader.length},
     )).single;
+    // Страны и города — по узлам на связи: карта и список отвечают на тот
+    // же вопрос, что и число хостов в сводке.
     final countries = await s.execute(
       Sql.named('''
         SELECT country, count(*)::int8 FROM nodes
-          WHERE removed_at IS NULL AND excluded_at IS NULL
-            AND leaving_at IS NULL
+          WHERE removed_at IS NULL
             AND last_heartbeat_at >= @o:timestamptz
             AND country IS NOT NULL
           GROUP BY country ORDER BY country'''),
-      parameters: {'o': online},
+      parameters: {'o': since},
     );
     final cities = await s.execute(
       Sql.named('''
         SELECT country, city, round(avg(latitude)::numeric, 2)::float8,
                round(avg(longitude)::numeric, 2)::float8, count(*)::int8
           FROM nodes
-          WHERE removed_at IS NULL AND excluded_at IS NULL
-            AND leaving_at IS NULL
+          WHERE removed_at IS NULL
             AND last_heartbeat_at >= @o:timestamptz
             AND country IS NOT NULL AND city IS NOT NULL
             AND latitude IS NOT NULL AND longitude IS NOT NULL
           GROUP BY country, city HAVING count(*) >= @min:int
           ORDER BY country, city'''),
-      parameters: {'o': online, 'min': policy.minCityHosts},
+      parameters: {'o': since, 'min': policy.minCityHosts},
     );
     return {
       'schema': 1,
       'updatedAt': now.toUtc().toIso8601String(),
-      'hosts': {'available': available, 'known': known},
+      'hosts': {'online': online, 'available': available, 'known': known},
       'space': {'freeBytes': free, 'capacityBytes': capacity},
       'data': {'storedBytes': stored, 'fragmentBytes': used},
       'countries': [

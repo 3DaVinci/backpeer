@@ -1,3 +1,7 @@
+## 0.0.14-dev.0
+
+ - **FIX**(coordinator,site): считать в сводке узлы на связи.
+
 ## 0.0.13
 
  - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.

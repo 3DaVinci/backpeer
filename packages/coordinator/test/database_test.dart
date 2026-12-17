@@ -72,6 +72,7 @@ void main() {
         'schema_migrations',
         'segments',
         'server_secrets',
+        'settings',
         'traffic_daily',
       ]);
       // Повторный запуск ничего не меняет.

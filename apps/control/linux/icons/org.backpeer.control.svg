@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 23" role="img" aria-label="Backpeer Control">
+  <rect width="23" height="23" rx="4" fill="#102a2a"/>
+  <g transform="translate(1.265 0.92) scale(0.8)">
+  <rect x="2" y="4" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="6" y="4" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="10" y="4" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="14" y="4" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="18" y="4" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="2" y="8" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="6" y="8" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="10" y="8" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="14" y="8" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="18" y="8" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="2" y="12" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="6" y="12" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="10" y="12" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="14" y="12" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="18" y="12" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="2" y="16" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="6" y="16" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="10" y="16" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  <rect x="14" y="16" width="3" height="3" rx="0.6" fill="#4cc2a9"/>
+  <rect x="18" y="16" width="3" height="3" rx="0.6" fill="#3a4440"/>
+  </g>
+  <circle cx="17.48" cy="17.48" r="4.6" fill="#8a5a00" stroke="#ffffff" stroke-width="0.35"/>
+  <path d="M 15.34 17.25 A 2.139 3.68 0 0 1 19.62 17.25"
+        fill="none" stroke="#ffffff" stroke-width="0.92" stroke-linecap="round"/>
+  <rect x="14.628" y="16.1" width="5.704" height="4.83" rx="0.69" fill="#ffffff"/>
+  <circle cx="17.48" cy="17.618" r="0.598" fill="#8a5a00"/>
+  <rect x="17.158" y="18.4" width="0.644" height="1.472" rx="0.23" fill="#8a5a00"/>
+</svg>

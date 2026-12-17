@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:coordinator/src/config.dart';
 import 'package:coordinator/src/db/database.dart';
 import 'package:coordinator/src/repair/live_fragments.dart';
 import 'package:coordinator/src/reputation/reputation.dart';
+import 'package:coordinator/src/settings/runtime_settings.dart';
+import 'package:coordinator/src/settings/settings_store.dart';
 import 'package:core/core.dart';
 import 'package:postgres/postgres.dart';
 
@@ -550,6 +553,138 @@ final class AdminService {
       'loginAttempts': loginAttempts,
     };
   });
+
+  // --- изменяемые настройки (8.10.1) ---------------------------------------
+
+  static final Map<String, Object?> _defaultSettings = RuntimeSettings.defaults(
+    const CoordinatorConfig(),
+  );
+
+  /// Все изменяемые настройки: фактическое значение, база, переопределение
+  /// и кто его поставил. Чтение без записи в журнал.
+  Future<List<Map<String, Object?>>> configGet() async {
+    final rows = await SettingsStore.rows(_db);
+    return [
+      for (final definition in RuntimeSettings.definitions)
+        () {
+          final row = rows[definition.key];
+          final base = row?.base ?? _defaultSettings[definition.key];
+          final override = row?.override;
+          return <String, Object?>{
+            'key': definition.key,
+            'group': definition.group,
+            'type': definition.type.name,
+            'unit': definition.unit,
+            'min': definition.min,
+            'max': definition.max,
+            'value': override ?? base,
+            'base': base,
+            'override': override,
+            'overridden': override != null,
+            'updatedAt': _iso(row?.updatedAt),
+            'updatedBy': row?.updatedBy,
+          };
+        }(),
+    ];
+  }
+
+  /// Ставит переопределение настройки. Старое и новое значения попадают в
+  /// `admin_audit.arguments`.
+  Future<Map<String, Object?>> configSet(
+    String key,
+    String rawValue, {
+    required AdminActor actor,
+  }) async {
+    final definition = RuntimeSettings.definition(key);
+    if (definition == null) {
+      throw AdminException('неизвестная настройка «$key»');
+    }
+    final Object value;
+    try {
+      value = definition.normalize(rawValue);
+    } on RuntimeSettingsException catch (e) {
+      throw AdminException(e.message);
+    }
+    if (key == 'audits.window' || key == 'audits.exclude_failures') {
+      final settings = await configGet();
+      final otherKey = key == 'audits.window'
+          ? 'audits.exclude_failures'
+          : 'audits.window';
+      final other =
+          settings.firstWhere((e) => e['key'] == otherKey)['value']! as int;
+      if (key == 'audits.window' && (value as int) < other) {
+        throw const AdminException(
+          'audits.window меньше текущего audits.exclude_failures',
+        );
+      }
+      if (key == 'audits.exclude_failures' && (value as int) > other) {
+        throw const AdminException(
+          'audits.exclude_failures больше текущего audits.window',
+        );
+      }
+    }
+    final audit = <String, Object?>{'key': key};
+    return await _audited('config set', audit, actor, (tx) async {
+      final row = await SettingsStore.row(tx, key);
+      final base = row?.base ?? _defaultSettings[key];
+      final old = row?.override ?? base;
+      final changed = old != value;
+      audit['old'] = old;
+      audit['new'] = value;
+      if (changed) {
+        await tx.execute(
+          Sql.named('''
+              INSERT INTO settings (key, base_value, override_value,
+                                    updated_at, updated_by)
+                VALUES (@k:text, @b:text, @v:text, @t:timestamptz, @u:text)
+              ON CONFLICT (key) DO UPDATE
+                SET override_value = excluded.override_value,
+                    updated_at = excluded.updated_at,
+                    updated_by = excluded.updated_by'''),
+          parameters: {
+            'k': key,
+            'b': jsonEncode(base),
+            'v': jsonEncode(value),
+            't': _clock(),
+            'u': actor.osUser,
+          },
+        );
+      }
+      return {'key': key, 'old': old, 'new': value, 'changed': changed};
+    });
+  }
+
+  /// Снимает переопределение: настройка возвращается к значению из
+  /// конфигурации.
+  Future<Map<String, Object?>> configReset(
+    String key, {
+    required AdminActor actor,
+  }) async {
+    if (RuntimeSettings.definition(key) == null) {
+      throw AdminException('неизвестная настройка «$key»');
+    }
+    final audit = <String, Object?>{'key': key};
+    return await _audited('config reset', audit, actor, (tx) async {
+      final row = await SettingsStore.row(tx, key);
+      final base = row?.base ?? _defaultSettings[key];
+      final old = row?.override ?? base;
+      final changed = row?.override != null;
+      audit['old'] = old;
+      audit['new'] = base;
+      if (changed) {
+        await tx.execute(
+          Sql.named('''
+              UPDATE settings
+                 SET override_value = NULL,
+                     updated_at = @t:timestamptz,
+                     updated_by = @u:text
+               WHERE key = @k:text'''),
+          parameters: {'k': key, 't': _clock(), 'u': actor.osUser},
+        );
+      }
+      return {'key': key, 'old': old, 'new': base, 'changed': changed};
+    });
+  }
 
   // --- узлы -----------------------------------------------------------------
 

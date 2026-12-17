@@ -167,7 +167,7 @@ final class _JournalPageState extends State<JournalPage> {
                   itemWidth: 200,
                   items: [
                     ('Когда', formatDate(entry.at)),
-                    ('Пользователь ОС', entry.osUser),
+                    ('Оператор', entry.osUser),
                     ('Роль базы', entry.dbUser),
                     ('Команда', entry.command),
                     ('Результат', entry.result),

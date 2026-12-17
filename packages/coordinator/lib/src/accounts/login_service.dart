@@ -29,6 +29,13 @@ final class LoginService {
   final CertificateChecks _checks;
   final RateLimiter _ipLimiter;
   final DateTime Function() _clock;
+
+  /// Обновляет предел входов с IP; вызывается при смене настроек без
+  /// перезапуска (8.10.1).
+  void updateIpLimit({required double perSecond, required int burst}) {
+    _ipLimiter.update(perSecond: perSecond, burst: burst);
+  }
+
   final ReplayCache _replay;
 
   /// Неудач подряд до первой паузы.

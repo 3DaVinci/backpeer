@@ -121,6 +121,12 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# Значок окна; при установке из .deb тот же файл лежит в hicolor.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/icons/org.backpeer.control-256.png"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+  RENAME "backpeer-control.png"
+  COMPONENT Runtime)
+
 # Install the AOT library on non-Debug builds only.
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

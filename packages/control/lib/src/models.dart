@@ -666,3 +666,53 @@ final class AccountDeletionResult {
   final int segmentsRepairing;
   final int loginAttempts;
 }
+
+/// Одна изменяемая настройка координатора (`config get`).
+final class RuntimeSettingEntry {
+  const new({
+    required this.key,
+    required this.group,
+    required this.type,
+    required this.unit,
+    required this.value,
+    required this.base,
+    required this.override,
+    required this.overridden,
+    required this.min,
+    required this.max,
+    required this.updatedAt,
+    required this.updatedBy,
+  });
+
+  // ignore: unnecessary_type_name_in_constructor — языковая версия 3.13.
+  factory RuntimeSettingEntry.fromJson(Map<String, Object?> json) {
+    num? number(Object? v) => v is num ? v : null;
+    return RuntimeSettingEntry(
+      key: _text(json['key']) ?? '',
+      group: _text(json['group']) ?? '',
+      type: _text(json['type']) ?? '',
+      unit: _text(json['unit']),
+      value: json['value'],
+      base: json['base'],
+      override: json['override'],
+      overridden: json['overridden'] == true,
+      min: number(json['min']),
+      max: number(json['max']),
+      updatedAt: _date(json['updatedAt']),
+      updatedBy: _text(json['updatedBy']),
+    );
+  }
+
+  final String key;
+  final String group;
+  final String type;
+  final String? unit;
+  final Object? value;
+  final Object? base;
+  final Object? override;
+  final bool overridden;
+  final num? min;
+  final num? max;
+  final DateTime? updatedAt;
+  final String? updatedBy;
+}

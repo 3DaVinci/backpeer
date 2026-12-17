@@ -43,6 +43,22 @@ void main() {
       expect(() => limiter.take('a', cost: 0), throwsArgumentError);
     });
 
+    test('пределы меняются на ходу (настройки 8.10.1)', () {
+      final clock = FakeClock();
+      final limiter = RateLimiter(perSecond: 1, burst: 2, clock: clock.call);
+      expect(limiter.take('a'), isNull);
+      expect(limiter.take('a'), isNull);
+      expect(limiter.take('a'), isNotNull);
+      limiter.update(perSecond: 10, burst: 5);
+      clock.advance(const Duration(seconds: 1));
+      expect(limiter.take('a'), isNull, reason: 'новый запас');
+      for (var i = 0; i < 3; i++) {
+        expect(limiter.take('a'), isNull);
+      }
+      expect(limiter.take('a'), isNull);
+      expect(limiter.take('a'), isNotNull);
+    });
+
     test('полные вёдра удаляются, таблица ограничена', () {
       final clock = FakeClock();
       final limiter = RateLimiter(

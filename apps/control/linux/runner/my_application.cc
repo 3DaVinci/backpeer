@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <glib.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -16,6 +17,23 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Значок окна: сначала из установленного hicolor (по имени), затем из
+// data/backpeer-control.png рядом с программой — так он есть и в сборке из
+// build/, где hicolor ещё нет.
+static void set_window_icon(GtkWindow* window) {
+  gtk_window_set_icon_name(window, "org.backpeer.control");
+  g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
+  if (exe == nullptr) return;
+  g_autofree gchar* dir = g_path_get_dirname(exe);
+  g_autofree gchar* icon =
+      g_build_filename(dir, "data", "backpeer-control.png", nullptr);
+  if (!g_file_test(icon, G_FILE_TEST_IS_REGULAR)) return;
+  GError* error = nullptr;
+  if (!gtk_window_set_icon_from_file(window, icon, &error)) {
+    g_clear_error(&error);
+  }
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -23,6 +41,7 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  set_window_icon(window);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and

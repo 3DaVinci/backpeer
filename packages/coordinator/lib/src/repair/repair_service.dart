@@ -202,7 +202,7 @@ final class RepairService {
   final CryptoProvider crypto;
   final NodeService nodes;
   final TicketSigner? _signer;
-  final RepairPolicy policy;
+  RepairPolicy policy;
   final PlacementPolicy placementPolicy;
   final DateTime Function() _clock;
   final Random _random;
@@ -232,6 +232,25 @@ final class RepairService {
           })
           .whenComplete(() => _round = null);
     });
+  }
+
+  /// Меняет политику без перезапуска сервера. Таймер пересоздаётся,
+  /// если изменился его период или включённость; остальные параметры
+  /// читаются на следующем проходе.
+  void applyPolicy(RepairPolicy next) {
+    final oldTick = policy.tick;
+    policy = next;
+    if (_closed) return;
+    if (!policy.enabled) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_timer == null || oldTick != policy.tick) {
+      _timer?.cancel();
+      _timer = null;
+      start();
+    }
   }
 
   Future<void> close() async {

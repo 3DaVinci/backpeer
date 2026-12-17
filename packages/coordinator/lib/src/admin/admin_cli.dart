@@ -51,6 +51,9 @@ const adminUsage = '''
   coordinator admin account block <учётная запись> --reason ТЕКСТ [--yes]
   coordinator admin account unblock <учётная запись> --reason ТЕКСТ [--yes]
   coordinator admin account delete <учётная запись> --reason ТЕКСТ [--yes]
+  coordinator admin config get
+  coordinator admin config set <ключ> <значение> --reason ТЕКСТ [--yes]
+  coordinator admin config reset <ключ> --reason ТЕКСТ [--yes]
   coordinator admin device revoke <устройство> --reason ТЕКСТ [--yes]
   coordinator admin node list [--account <учётная запись>]
   coordinator admin node show <узел>
@@ -134,6 +137,16 @@ Future<int> runAdmin(
       ['account', 'delete', final q] => await service.deleteAccount(
         q,
         actor: actor('Удалить учётную запись $q со всеми данными'),
+      ),
+      ['config', 'get'] => await service.configGet(),
+      ['config', 'set', final key, final value] => await service.configSet(
+        key,
+        value,
+        actor: actor('Изменить настройку $key на $value'),
+      ),
+      ['config', 'reset', final key] => await service.configReset(
+        key,
+        actor: actor('Вернуть настройку $key к значению конфигурации'),
       ),
       ['device', 'revoke', final d] => await service.revokeDevice(
         d,

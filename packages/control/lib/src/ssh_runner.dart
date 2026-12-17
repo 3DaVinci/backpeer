@@ -269,6 +269,7 @@ final class SshRemoteCommandRunner implements RemoteCommandRunner {
       configPath: settings.configPath,
       arguments: invocation.arguments,
       dockerContainer: _container,
+      operator: settings.username,
     );
     final raw = await _execute(command, arguments: invocation.arguments);
     return AdminCommandResult(

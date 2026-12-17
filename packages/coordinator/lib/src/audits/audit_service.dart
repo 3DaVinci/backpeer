@@ -188,7 +188,7 @@ final class AuditService {
 
   final Database _db;
   final CryptoProvider _crypto;
-  final AuditPolicy policy;
+  AuditPolicy policy;
   final DateTime Function() _clock;
   final Random _random;
 
@@ -214,6 +214,25 @@ final class AuditService {
           })
           .whenComplete(() => _round = null);
     });
+  }
+
+  /// Меняет политику без перезапуска сервера. Таймер пересоздаётся,
+  /// если изменился его период или включённость; остальные параметры
+  /// читаются на следующем проходе.
+  void applyPolicy(AuditPolicy next) {
+    final oldTick = policy.tick;
+    policy = next;
+    if (_closed) return;
+    if (!policy.enabled) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_timer == null || oldTick != policy.tick) {
+      _timer?.cancel();
+      _timer = null;
+      start();
+    }
   }
 
   Future<void> close() async {

@@ -8,6 +8,7 @@ import 'package:backpeer_control/src/ui/journal_page.dart';
 import 'package:backpeer_control/src/ui/navigation.dart';
 import 'package:backpeer_control/src/ui/network_page.dart';
 import 'package:backpeer_control/src/ui/nodes_page.dart';
+import 'package:backpeer_control/src/ui/settings_page.dart';
 import 'package:backpeer_control/src/ui/system_page.dart';
 import 'package:backpeer_control/src/ui/widgets.dart';
 import 'package:core/core.dart' show appVersion;
@@ -57,6 +58,7 @@ final class _ControlShellState extends State<ControlShell> {
                       ControlPage.accounts => AccountsPage(api: api),
                       ControlPage.nodes => NodesPage(api: api),
                       ControlPage.network => NetworkPage(api: api),
+                      ControlPage.settings => SettingsPage(api: api),
                       ControlPage.journal => JournalPage(api: api),
                       ControlPage.system => SystemPage(
                         controller: widget.controller,

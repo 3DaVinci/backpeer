@@ -19,6 +19,8 @@ import 'package:coordinator/src/rpc/database_service.dart';
 import 'package:coordinator/src/rpc/methods.dart';
 import 'package:coordinator/src/rpc/service.dart';
 import 'package:coordinator/src/segments/allocated_gc.dart';
+import 'package:coordinator/src/settings/settings_store.dart';
+import 'package:coordinator/src/settings/settings_watcher.dart';
 import 'package:coordinator/src/signer/ticket_signer.dart';
 import 'package:coordinator/src/stats/network_stats.dart';
 import 'package:core/core.dart' hide ConfigException;
@@ -41,6 +43,7 @@ final class CoordinatorServer {
     this.repair,
     this.economy,
     this.allocatedGc,
+    this._settings,
   );
 
   /// Открывает базу, проверяет версию схемы и начинает слушать порт.
@@ -67,6 +70,7 @@ final class CoordinatorServer {
     RepairService? repair;
     EconomyService? economy;
     AllocatedSegmentGc? allocatedGc;
+    SettingsWatcher? settingsWatch;
     try {
       final migrator = Migrator(db);
       final version = migrate
@@ -157,12 +161,34 @@ final class CoordinatorServer {
         trustForwardedFor: config.trustForwardedFor,
       );
       if (coordinatorService case final DatabaseCoordinatorService s) {
+        await SettingsStore.syncBase(db, config);
         rendezvous = s.rendezvousService..channels = channels;
         await rendezvous.start();
         audits = (s.audits..channels = channels)..start();
         repair = (s.repair..channels = channels)..start();
         economy = s.economy..start();
         allocatedGc = s.allocatedGc..start();
+        settingsWatch = SettingsWatcher(
+          db: db,
+          base: config,
+          onRepair: (settings) => repair?.applyPolicy(settings.repair),
+          onAudits: (settings) => audits?.applyPolicy(settings.audits),
+          onLimits: (settings) {
+            final limits = settings.limits;
+            ipLimiter.update(
+              perSecond: limits.ipPerSecond,
+              burst: limits.ipBurst,
+            );
+            keyLimiter.update(
+              perSecond: limits.keyPerSecond,
+              burst: limits.keyBurst,
+            );
+            s.login.updateIpLimit(
+              perSecond: limits.loginPerMinute / 60,
+              burst: limits.loginBurst,
+            );
+          },
+        )..start();
       }
       // Новый отзыв устройства — узлы в канале дочитывают ListRevocations
       // сразу, не дожидаясь heartbeat.
@@ -229,8 +255,10 @@ final class CoordinatorServer {
         repair,
         economy,
         allocatedGc,
+        settingsWatch,
       );
     } on Object {
+      await settingsWatch?.close();
       await allocatedGc?.close();
       await economy?.close();
       await repair?.close();
@@ -267,10 +295,14 @@ final class CoordinatorServer {
   /// Уборка размещённых, но не подтверждённых сегментов.
   final AllocatedSegmentGc? allocatedGc;
 
+  /// Слежение за изменяемыми настройками; `null` — сервис без базы.
+  final SettingsWatcher? _settings;
+
   int get port => _http.port;
 
   Future<void> close() async {
     await _watch?.cancel();
+    await _settings?.close();
     await allocatedGc?.close();
     await economy?.close();
     await repair?.close();

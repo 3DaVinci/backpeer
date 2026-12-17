@@ -14,8 +14,8 @@ final class RateLimiter {
   }) : assert(perSecond > 0 && burst >= 1, 'неверные пределы'),
        _clock = clock ?? DateTime.now;
 
-  final double perSecond;
-  final int burst;
+  double perSecond;
+  int burst;
 
   /// Сколько вёдер держать в памяти. Полные (давно не тронутые) вёдра
   /// удаляются: их состояние совпадает с новым ведром.
@@ -26,6 +26,15 @@ final class RateLimiter {
   int _lastSweepUs = 0;
 
   int get trackedKeys => _buckets.length;
+
+  /// Меняет пределы на ходу (настройки 8.10.1). Уже накопленные вёдра
+  /// сохраняются; при следующем обращении они наполнятся по новым
+  /// правилам, а лишние токены сверх нового `burst` отбросятся.
+  void update({required double perSecond, required int burst}) {
+    assert(perSecond > 0 && burst >= 1, 'неверные пределы');
+    this.perSecond = perSecond;
+    this.burst = burst;
+  }
 
   /// `null` — запрос разрешён ([cost] токенов списано); иначе — через
   /// сколько появятся токены. [cost] не больше [burst].

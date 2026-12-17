@@ -175,6 +175,64 @@ final class _Runner implements RemoteCommandRunner {
           'result': 'ok',
         },
       ],
+      AdminAction.configGet => [
+        {
+          'key': 'repair.enabled',
+          'group': 'repair',
+          'type': 'boolean',
+          'unit': 'bool',
+          'min': null,
+          'max': null,
+          'value': true,
+          'base': true,
+          'override': null,
+          'overridden': false,
+          'updatedAt': null,
+          'updatedBy': null,
+        },
+        {
+          'key': 'repair.lazy_hours',
+          'group': 'repair',
+          'type': 'decimal',
+          'unit': 'hours',
+          'min': 0,
+          'max': 720,
+          'value': 12.0,
+          'base': 12.0,
+          'override': null,
+          'overridden': false,
+          'updatedAt': null,
+          'updatedBy': null,
+        },
+        {
+          'key': 'limits.ip_per_second',
+          'group': 'limits',
+          'type': 'decimal',
+          'unit': 'perSecond',
+          'min': 0.001,
+          'max': 1000000,
+          'value': 50.0,
+          'base': 50.0,
+          'override': null,
+          'overridden': false,
+          'updatedAt': null,
+          'updatedBy': null,
+        },
+      ],
+      AdminAction.configSet => {
+        'key': 'repair.enabled',
+        'old': true,
+        'new': false,
+        'changed': true,
+        'auditId': 1,
+      },
+      AdminAction.configReset => {
+        'key': 'repair.enabled',
+        'old': false,
+        'new': true,
+        'changed': true,
+        'auditId': 2,
+      },
       AdminAction.accountDelete => {
         'accountId': 'a' * 64,
         'login': 'ivan',
@@ -267,6 +325,44 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.textContaining('Удалено:'), findsOneWidget);
+  });
+
+  testWidgets('настройки координатора применяются', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final runner = _Runner();
+    final controller = ControlController(
+      settings: const ControlSettings(
+        host: 'coordinator.example',
+        username: 'operator',
+        privateKeyPath: '/tmp/key',
+      ),
+      api: AdminApi(runner),
+    );
+    await tester.pumpWidget(ControlApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Настройки').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Ремонт'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Применить'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'выключить ремонт');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Применить'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      runner.calls.map((call) => call.action),
+      contains(AdminAction.configSet),
+    );
   });
 
   testWidgets('обзор помещается в окно 1024×780', (tester) async {
@@ -363,6 +459,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'ремонт');
 
+    await open('Настройки');
     await open('Журнал');
     await open('Система');
     await open('Обзор');
@@ -395,6 +492,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'ремонт');
 
+    await open('Настройки');
     await open('Журнал');
     await open('Система');
     await open('Обзор');

@@ -6,6 +6,7 @@ enum ControlPage {
   accounts('Пользователи', Icons.people_outline),
   nodes('Хранители', Icons.dns_outlined),
   network('Сеть и данные', Icons.hub_outlined),
+  settings('Настройки', Icons.tune_outlined),
   journal('Журнал', Icons.history),
   system('Система', Icons.settings_outlined);
 

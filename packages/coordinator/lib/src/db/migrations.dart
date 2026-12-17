@@ -581,6 +581,20 @@ const List<Migration> schemaMigrations = [
         AND g.segment_id = c.segment_id
         AND g.state <> 0''',
   ]),
+  Migration(23, 'настройки без релиза', [
+    // Изменяемые настройки (задача 8.10.1). base_value — фактическое
+    // значение из конфигурации на момент запуска сервера; override_value —
+    // поправка администратора через `coordinator admin config set`.
+    // Сервер следит за переопределениями и применяет их без перезапуска.
+    '''
+    CREATE TABLE settings (
+      key text PRIMARY KEY CHECK (length(key) <= 128),
+      base_value text NOT NULL,
+      override_value text,
+      updated_at timestamptz,
+      updated_by text
+    )''',
+  ]),
 ];
 
 /// Схема базы новее, чем знает программа, или список миграций неверен.

@@ -69,6 +69,31 @@ void main() {
       );
     });
 
+    test('оператор передаётся в окружение и журнал', () {
+      expect(
+        buildRemoteCommand(
+          executable: 'coordinator',
+          arguments: const ['--json', 'stats'],
+          operator: 'mokaev_a',
+        ),
+        "'env' 'USER=mokaev_a' 'LOGNAME=mokaev_a' 'coordinator' 'admin' "
+        "'--json' 'stats'",
+      );
+    });
+
+    test('в контейнере оператор передаётся через docker exec -e', () {
+      expect(
+        buildRemoteCommand(
+          executable: 'coordinator',
+          arguments: const ['--json', 'stats'],
+          dockerContainer: 'backpeer-coordinator-1',
+          operator: 'mokaev_a',
+        ),
+        "'docker' 'exec' '-e' 'USER=mokaev_a' '-e' 'LOGNAME=mokaev_a' "
+        "'backpeer-coordinator-1' 'coordinator' 'admin' '--json' 'stats'",
+      );
+    });
+
     test('недопустимое имя контейнера отклоняется', () {
       expect(
         () => buildRemoteCommand(

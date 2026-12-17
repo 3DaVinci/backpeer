@@ -14,4 +14,14 @@ flutter pub get
 flutter run -d linux
 ```
 
+Значок административного приложения (тёмная подложка и замок):
+`python3 tool/control_package/make_icons.py`.
+
+Сборка .deb:
+
+```sh
+tool/control_package/build.sh
+# build/control-packages/backpeer-control_<версия>_amd64.deb
+```
+
 Тесты: `flutter test apps/control`, тесты клиента — `dart test packages/control`.

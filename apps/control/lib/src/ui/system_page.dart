@@ -73,7 +73,7 @@ final class _SystemPageState extends State<SystemPage> {
           child: KeyValueGrid(
             items: [
               ('Сервер', '${settings.host}:${settings.port}'),
-              ('Пользователь SSH', settings.username),
+              ('Оператор (SSH)', settings.username),
               (
                 'Способ входа',
                 settings.authMode == SshAuthMode.key ? 'ключ' : 'пароль',

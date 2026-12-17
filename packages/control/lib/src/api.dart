@@ -258,6 +258,59 @@ final class AdminApi {
     );
   }
 
+  Future<List<RuntimeSettingEntry>> configGet() async {
+    final list = await _jsonList(
+      const AdminInvocation(
+        action: AdminAction.configGet,
+        title: 'Настройки координатора',
+        arguments: ['--json', 'config', 'get'],
+      ),
+    );
+    return [
+      for (final item in list) RuntimeSettingEntry.fromJson(_asMap(item)),
+    ];
+  }
+
+  Future<MutationOutcome> configSet(
+    String key,
+    Object value, {
+    required String reason,
+  }) => _mutation(
+    AdminInvocation(
+      action: AdminAction.configSet,
+      title: 'Изменение настройки',
+      arguments: [
+        '--json',
+        'config',
+        'set',
+        AdminInput.settingKey(key),
+        AdminInput.settingValue(value),
+        '--reason',
+        AdminInput.reason(reason),
+        '--yes',
+      ],
+      mutating: true,
+    ),
+  );
+
+  Future<MutationOutcome> configReset(String key, {required String reason}) =>
+      _mutation(
+        AdminInvocation(
+          action: AdminAction.configReset,
+          title: 'Сброс настройки',
+          arguments: [
+            '--json',
+            'config',
+            'reset',
+            AdminInput.settingKey(key),
+            '--reason',
+            AdminInput.reason(reason),
+            '--yes',
+          ],
+          mutating: true,
+        ),
+      );
+
   Future<List<AuditEntry>> audit({int limit = 50}) async {
     final n = _range(limit, 1, 10000, 'записей');
     final list = await _jsonList(

@@ -320,6 +320,79 @@ void main() {
     expect(await admin.findAccounts('keeper1'), isNotEmpty);
   });
 
+  adminTest('изменяемые настройки применяются и журналируются', () async {
+    final before = await admin.configGet();
+    final repair = before.firstWhere((e) => e['key'] == 'repair.enabled');
+    expect(repair['value'], isTrue);
+    expect(repair['overridden'], isFalse);
+
+    final set = await admin.configSet(
+      'repair.enabled',
+      'false',
+      actor: actor('выключить ремонт на время разбора'),
+    );
+    expect(set['changed'], isTrue);
+    expect(set['new'], isFalse);
+
+    final audit = (await admin.audit()).first;
+    expect(audit['command'], 'config set');
+    final auditArgs = jsonDecode(audit['arguments']! as String) as Map;
+    expect(auditArgs['old'], isTrue);
+    expect(auditArgs['new'], isFalse);
+
+    final after = await admin.configGet();
+    final changed = after.firstWhere((e) => e['key'] == 'repair.enabled');
+    expect(changed['value'], isFalse);
+    expect(changed['override'], isFalse);
+    expect(changed['overridden'], isTrue);
+
+    await expectLater(
+      admin.configSet('repair.enabled', 'не bool', actor: actor()),
+      throwsA(isA<AdminException>()),
+    );
+    await expectLater(
+      admin.configSet('audits.exclude_failures', '21', actor: actor()),
+      throwsA(isA<AdminException>()),
+    );
+    final reset = await admin.configReset(
+      'repair.enabled',
+      actor: actor('вернуть значение'),
+    );
+    expect(reset['changed'], isTrue);
+    final restored = await admin.configGet();
+    expect(
+      restored.firstWhere((e) => e['key'] == 'repair.enabled')['value'],
+      isTrue,
+    );
+  });
+
+  adminTest('настройки перечитываются без перезапуска', () async {
+    const base = CoordinatorConfig();
+    await SettingsStore.syncBase(h.db, base);
+    RepairPolicy? repair;
+    AuditPolicy? audits;
+    RateLimits? limits;
+    final watcher = SettingsWatcher(
+      db: h.db,
+      base: base,
+      interval: const Duration(milliseconds: 50),
+      onRepair: (settings) => repair = settings.repair,
+      onAudits: (settings) => audits = settings.audits,
+      onLimits: (settings) => limits = settings.limits,
+    );
+    addTearDown(watcher.close);
+    watcher.start();
+    await admin.configSet(
+      'repair.enabled',
+      'false',
+      actor: actor('выключить ремонт'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(repair?.enabled, isFalse);
+    expect(audits?.enabled, isTrue);
+    expect(limits?.ipPerSecond, 50);
+  });
+
   adminTest('блокировка и разблокировка', () async {
     final result = await admin.setBlocked(
       'alice',
@@ -525,5 +598,24 @@ void main() {
       (jsonDecode(console.lines.single) as List).single,
       containsPair('reason', 'спам'),
     );
+    (code, console) = await run(['--json', 'config', 'get']);
+    expect(code, AdminExit.ok);
+    final settings = jsonDecode(console.lines.single) as List;
+    expect(
+      settings.cast<Map<String, Object?>>().any(
+        (e) => e['key'] == 'repair.enabled',
+      ),
+      isTrue,
+    );
+    code = (await run([
+      'config',
+      'set',
+      'repair.lazy_hours',
+      '3',
+      '--reason',
+      'ускорить ремонт',
+      '--yes',
+    ])).$1;
+    expect(code, AdminExit.ok);
   });
 }

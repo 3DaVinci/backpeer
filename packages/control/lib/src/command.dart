@@ -30,6 +30,9 @@ enum AdminAction {
   accountBlock,
   accountUnblock,
   accountDelete,
+  configGet,
+  configSet,
+  configReset,
   deviceRevoke,
   nodeList,
   nodeShow,
@@ -45,6 +48,8 @@ extension AdminActionInfo on AdminAction {
     AdminAction.accountBlock ||
     AdminAction.accountUnblock ||
     AdminAction.accountDelete ||
+    AdminAction.configSet ||
+    AdminAction.configReset ||
     AdminAction.deviceRevoke ||
     AdminAction.nodeExclude ||
     AdminAction.nodeInclude => true,
@@ -59,6 +64,9 @@ extension AdminActionInfo on AdminAction {
     AdminAction.accountBlock => 'Блокировка учётной записи',
     AdminAction.accountUnblock => 'Разблокировка учётной записи',
     AdminAction.accountDelete => 'Удаление учётной записи',
+    AdminAction.configGet => 'Настройки координатора',
+    AdminAction.configSet => 'Изменение настройки',
+    AdminAction.configReset => 'Сброс настройки',
     AdminAction.deviceRevoke => 'Отзыв устройства',
     AdminAction.nodeList => 'Список хранителей',
     AdminAction.nodeShow => 'Хранитель',
@@ -77,6 +85,9 @@ extension AdminActionInfo on AdminAction {
     AdminAction.accountBlock => 'Запрет новых операций учётной записи.',
     AdminAction.accountUnblock => 'Снятие блокировки.',
     AdminAction.accountDelete => 'Удаление учётной записи, данных и узлов.',
+    AdminAction.configGet => 'Изменяемые настройки и их значения.',
+    AdminAction.configSet => 'Переопределение настройки без перезапуска.',
+    AdminAction.configReset => 'Возврат настройки к значению конфигурации.',
     AdminAction.deviceRevoke => 'Отзыв устройства без подписи учётной записи.',
     AdminAction.nodeList => 'Узлы сети, при желании — одной учётной записи.',
     AdminAction.nodeShow => 'Ёмкость, аудиты и адреса узла.',
@@ -108,6 +119,7 @@ String buildRemoteCommand({
   String? configPath,
   String? dockerContainer,
   String dockerExecutable = 'docker',
+  String? operator,
 }) {
   final program = executable.trim();
   if (program.isEmpty) {
@@ -126,6 +138,8 @@ String buildRemoteCommand({
   }
   final container = dockerContainer?.trim() ?? '';
   final docker = dockerExecutable.trim();
+  final actor = operator?.trim() ?? '';
+  if (actor.isNotEmpty) AdminInput.username(actor);
   if (container.isEmpty && dockerContainer != null) {
     throw const AdminInputException('имя контейнера пустое');
   }
@@ -136,7 +150,17 @@ String buildRemoteCommand({
     }
   }
   final tokens = <String>[
-    if (container.isNotEmpty) ...[docker, 'exec', container],
+    if (container.isNotEmpty) ...[
+      docker,
+      'exec',
+      if (actor.isNotEmpty) ...['-e', 'USER=$actor', '-e', 'LOGNAME=$actor'],
+      container,
+    ],
+    if (container.isEmpty && actor.isNotEmpty) ...[
+      'env',
+      'USER=$actor',
+      'LOGNAME=$actor',
+    ],
     program,
     if (config.isNotEmpty) ...['--config', config],
     'admin',
@@ -242,6 +266,36 @@ abstract final class AdminInput {
     }
     _noControl(v, 'имя пользователя');
     return v;
+  }
+
+  /// Ключ настройки координатора: `repair.enabled`.
+  static String settingKey(String value) {
+    final v = value.trim();
+    if (v.isEmpty) throw const AdminInputException('укажите ключ настройки');
+    if (v.length > 128 ||
+        !RegExp(r'^[a-z][a-z0-9_]*\.[a-z0-9_]+$').hasMatch(v)) {
+      throw const AdminInputException('ключ настройки — вида repair.enabled');
+    }
+    return v;
+  }
+
+  /// Значение настройки для CLI: bool или число.
+  static String settingValue(Object value) {
+    final String text;
+    switch (value) {
+      case final bool b:
+        text = '$b';
+      case final num n when n.isFinite:
+        text = '$n';
+      default:
+        throw const AdminInputException(
+          'значение настройки — число или да/нет',
+        );
+    }
+    if (text.length > 128 || text.contains('\u0000')) {
+      throw const AdminInputException('значение настройки слишком велико');
+    }
+    return text;
   }
 
   static String executable(String value) {

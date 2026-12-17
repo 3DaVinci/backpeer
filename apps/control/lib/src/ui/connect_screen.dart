@@ -309,6 +309,10 @@ final class _ConnectScreenState extends State<ConnectScreen> {
                           decoration: const InputDecoration(
                             labelText: 'Пользователь SSH',
                             hintText: 'operator',
+                            helperText:
+                                'Это имя попадёт в журнал координатора '
+                                'как оператор',
+                            helperMaxLines: 2,
                           ),
                           textInputAction: TextInputAction.next,
                         ),

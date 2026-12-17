@@ -218,7 +218,7 @@ final class _DashboardBody extends StatelessWidget {
                     KeyValueGrid(
                       items: [
                         ('Сервер', controller.settings.host),
-                        ('Пользователь', controller.settings.username),
+                        ('Оператор', controller.settings.username),
                         (
                           'Отпечаток',
                           controller.settings.hostKeyFingerprint.isEmpty

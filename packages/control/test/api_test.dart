@@ -180,6 +180,78 @@ void main() {
       ]);
     });
 
+    test('config get читает изменяемые настройки', () async {
+      final runner = FakeRunner(
+        (invocation) => _ok(invocation, [
+          {
+            'key': 'repair.enabled',
+            'group': 'repair',
+            'type': 'boolean',
+            'unit': 'bool',
+            'min': null,
+            'max': null,
+            'value': true,
+            'base': true,
+            'override': null,
+            'overridden': false,
+            'updatedAt': null,
+            'updatedBy': null,
+          },
+        ]),
+      );
+      final settings = await AdminApi(runner).configGet();
+      expect(settings.single.key, 'repair.enabled');
+      expect(settings.single.value, isTrue);
+      expect(runner.calls.single.arguments, ['--json', 'config', 'get']);
+    });
+
+    test('config set передаёт значение, причину и --yes', () async {
+      final runner = FakeRunner(
+        (invocation) => _ok(invocation, {
+          'key': 'repair.enabled',
+          'old': true,
+          'new': false,
+          'changed': true,
+          'auditId': 3,
+        }),
+      );
+      final result = await AdminApi(runner)
+          .configSet('repair.enabled', false, reason: 'остановить ремонт');
+      expect(result.changed, isTrue);
+      expect(runner.calls.single.arguments, [
+        '--json',
+        'config',
+        'set',
+        'repair.enabled',
+        'false',
+        '--reason',
+        'остановить ремонт',
+        '--yes',
+      ]);
+    });
+
+    test('config reset снимает переопределение с причиной', () async {
+      final runner = FakeRunner(
+        (invocation) => _ok(invocation, {
+          'key': 'repair.enabled',
+          'old': false,
+          'new': true,
+          'changed': true,
+          'auditId': 4,
+        }),
+      );
+      await AdminApi(runner).configReset('repair.enabled', reason: 'вернуть');
+      expect(runner.calls.single.arguments, [
+        '--json',
+        'config',
+        'reset',
+        'repair.enabled',
+        '--reason',
+        'вернуть',
+        '--yes',
+      ]);
+    });
+
     test('отзыв устройства проверяет hex до отправки', () async {
       final runner = FakeRunner(
         (invocation) => _ok(invocation, {'changed': true}),

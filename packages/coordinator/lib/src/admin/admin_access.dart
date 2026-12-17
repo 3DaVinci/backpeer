@@ -71,6 +71,9 @@ abstract final class AdminAccess {
           'GRANT SELECT ON repair_jobs, repair_targets TO $role',
           'GRANT SELECT, INSERT ON admin_audit TO $role',
           'GRANT USAGE ON SEQUENCE admin_audit_id_seq TO $role',
+          // Изменяемые настройки 8.10.1: чтение и запись переопределений.
+          // base_value пишет сам сервер координатора.
+          'GRANT SELECT, INSERT, UPDATE ON settings TO $role',
           // Удаление учётной записи (8.10.3) — единственное право DELETE:
           // без него нельзя убрать метаданные, блобы и узлы. Таблицы
           // перечислены поимённо; журнал и ключи не входят.

@@ -1,3 +1,7 @@
+## 0.0.15-dev.0
+
+ - **FEAT**(app,agent): настройки клиента в приложении.
+
 ## 0.0.14
 
  - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.

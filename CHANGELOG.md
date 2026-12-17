@@ -3,6 +3,59 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-17
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`backpeer_control` - `v0.0.14-dev.1`](#backpeer_control---v0014-dev1)
+ - [`control` - `v0.0.14-dev.1`](#control---v0014-dev1)
+ - [`coordinator` - `v0.0.14-dev.1`](#coordinator---v0014-dev1)
+ - [`core` - `v0.0.14-dev.1`](#core---v0014-dev1)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `admin` - `v0.0.14-dev.1`
+ - `agent` - `v0.0.14-dev.1`
+ - `app` - `v0.0.14-dev.1`
+ - `bench` - `v0.0.14-dev.1`
+ - `cli` - `v0.0.14-dev.1`
+ - `daemon_kit` - `v0.0.14-dev.1`
+ - `node` - `v0.0.14-dev.1`
+ - `protocol` - `v0.0.14-dev.1`
+ - `relay` - `v0.0.14-dev.1`
+ - `support` - `v0.0.14-dev.1`
+ - `test_vectors` - `v0.0.14-dev.1`
+
+---
+
+#### `backpeer_control` - `v0.0.14-dev.1`
+
+ - **FEAT**(control): настройки координатора, авторство оператора и значок.
+
+#### `control` - `v0.0.14-dev.1`
+
+ - **FEAT**(control): настройки координатора, авторство оператора и значок.
+
+#### `coordinator` - `v0.0.14-dev.1`
+
+ - **FIX**(coordinator): ремонт повреждённых сегментов с отсрочкой.
+ - **FEAT**(control): настройки координатора, авторство оператора и значок.
+
+#### `core` - `v0.0.14-dev.1`
+
+ - **FEAT**(control): настройки координатора, авторство оператора и значок.
+
+
 ## 2026-12-16
 
 ### Changes

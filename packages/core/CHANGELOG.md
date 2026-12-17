@@ -1,3 +1,7 @@
+## 0.0.14-dev.1
+
+ - **FEAT**(control): настройки координатора, авторство оператора и значок.
+
 ## 0.0.14-dev.0
 
  - Bump version to keep all packages in the workspace in lockstep.

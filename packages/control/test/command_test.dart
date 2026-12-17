@@ -121,6 +121,17 @@ void main() {
       );
     });
 
+    test('значение настройки принимает строку origins', () {
+      expect(
+        AdminInput.settingValue('https://a.example,https://b.example'),
+        'https://a.example,https://b.example',
+      );
+      expect(
+        () => AdminInput.settingValue('a\nb'),
+        throwsA(isA<AdminInputException>()),
+      );
+    });
+
     test('короткая причина не принимается', () {
       expect(
         () => AdminInput.reason('ок'),

@@ -56,12 +56,18 @@ final class NetworkStatsService {
   }) : _clock = clock ?? DateTime.now;
 
   final Database _db;
-  final StatsPolicy policy;
+  StatsPolicy policy;
 
   /// Узел в сети, если heartbeat не старше этого срока (`NodePolicy`).
-  final Duration onlineWindow;
+  Duration onlineWindow;
 
   final DateTime Function() _clock;
+
+  /// Меняет параметры сводки и окно «узел в сети» без перезапуска.
+  void applyPolicy(StatsPolicy next, {Duration? onlineWindow}) {
+    policy = next;
+    if (onlineWindow != null) this.onlineWindow = onlineWindow;
+  }
 
   Map<String, Object?>? _cached;
   DateTime? _cachedAt;

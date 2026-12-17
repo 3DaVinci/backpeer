@@ -24,7 +24,7 @@ final class ObjectService {
   final DateTime Function() _clock;
 
   /// Объём объектов учётной записи (сумма размеров блобов).
-  final int maxAccountBytes;
+  int maxAccountBytes;
 
   /// Бартерная квота; `null` — без проверки (тесты старых задач).
   final EconomyService? economy;

@@ -88,9 +88,18 @@ final class Placement {
   /// Порог доступности хранителя (`mvp-scope.md`).
   static const defaultMinAvailability = 0.6;
 
-  final double minAvailability;
-  final double minReputation;
+  double minAvailability;
+  double minReputation;
   final math.Random _random;
+
+  /// Обновляет пороги без пересоздания объекта.
+  void update({
+    required double minAvailability,
+    required double minReputation,
+  }) {
+    this.minAvailability = minAvailability;
+    this.minReputation = minReputation;
+  }
 
   /// Узел подходит без учёта других выбранных узлов.
   bool eligible(

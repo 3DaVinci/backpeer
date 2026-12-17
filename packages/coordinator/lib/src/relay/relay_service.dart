@@ -43,12 +43,19 @@ final class RelayService {
 
   final Database _db;
   final CryptoProvider _crypto;
-  final RelayPolicy policy;
+  RelayPolicy policy;
 
   /// Ключ пропусков; `null` — relay выключен.
   final Ed25519KeyPair? passKey;
   final DateTime Function() _clock;
   final RateLimiter _limiter;
+
+  /// Меняет срок пропуска, объёмы, период отчётов и частоту без
+  /// перезапуска; список relay и ключ пропусков остаются прежними.
+  void applyPolicy(RelayPolicy next) {
+    policy = next;
+    _limiter.update(perSecond: next.perMinute / 60, burst: next.burst);
+  }
 
   static final _log = Logger('relay');
 

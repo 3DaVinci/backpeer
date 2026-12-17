@@ -43,7 +43,7 @@ final class AllocatedSegmentGc {
   new({required this.segments, this.policy = const AllocatedSegmentPolicy()});
 
   final SegmentService segments;
-  final AllocatedSegmentPolicy policy;
+  AllocatedSegmentPolicy policy;
 
   static final _log = Logger('segments.gc');
 
@@ -56,6 +56,23 @@ final class AllocatedSegmentGc {
     if (!policy.enabled || _timer != null || _closed) return;
     _timer = Timer.periodic(policy.tick, (_) => unawaited(runOnce()));
     unawaited(runOnce());
+  }
+
+  /// Меняет срок, период и размер пачки уборки без перезапуска.
+  void applyPolicy(AllocatedSegmentPolicy next) {
+    final oldTick = policy.tick;
+    policy = next;
+    if (_closed) return;
+    if (!policy.enabled) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_timer == null || oldTick != policy.tick) {
+      _timer?.cancel();
+      _timer = null;
+      start();
+    }
   }
 
   /// Один проход; одновременные вызовы ждут текущий.

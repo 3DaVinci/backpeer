@@ -122,14 +122,16 @@ final class CoordinatorServer {
         perSecond: limits.keyPerSecond,
         burst: limits.keyBurst,
       );
-      final stats = config.stats.enabled
-          ? NetworkStatsService(
-              db,
-              policy: config.stats,
-              onlineWindow: config.nodes.onlineWindow,
-            )
-          : null;
-      if (stats != null && config.stats.allowedOrigins.isEmpty) {
+      final statsLimiter = RateLimiter(
+        perSecond: config.stats.perMinute / 60,
+        burst: config.stats.perMinute.clamp(1, 1 << 30),
+      );
+      final stats = NetworkStatsService(
+        db,
+        policy: config.stats,
+        onlineWindow: config.nodes.onlineWindow,
+      );
+      if (config.stats.enabled && config.stats.allowedOrigins.isEmpty) {
         _log.warning(
           const LogEvent('stats_no_origins', {
             'note': 'сводка о сети недоступна браузеру: задайте stats.origins',
@@ -143,12 +145,7 @@ final class CoordinatorServer {
         keyLimiter: keyLimiter,
         healthCheck: db.ping,
         stats: stats,
-        statsLimiter: stats == null
-            ? null
-            : RateLimiter(
-                perSecond: config.stats.perMinute / 60,
-                burst: config.stats.perMinute.clamp(1, 1 << 30),
-              ),
+        statsLimiter: statsLimiter,
         trustForwardedFor: config.trustForwardedFor,
       );
       final channels = NodeChannels(
@@ -171,9 +168,7 @@ final class CoordinatorServer {
         settingsWatch = SettingsWatcher(
           db: db,
           base: config,
-          onRepair: (settings) => repair?.applyPolicy(settings.repair),
-          onAudits: (settings) => audits?.applyPolicy(settings.audits),
-          onLimits: (settings) {
+          onApply: (settings) {
             final limits = settings.limits;
             ipLimiter.update(
               perSecond: limits.ipPerSecond,
@@ -187,6 +182,32 @@ final class CoordinatorServer {
               perSecond: limits.loginPerMinute / 60,
               burst: limits.loginBurst,
             );
+            handler.trustForwardedFor = settings.trustForwardedFor;
+            channels.trustForwardedFor = settings.trustForwardedFor;
+            s.accounts.maxDevices = settings.maxDevices;
+            s.objects.maxAccountBytes = settings.maxObjectBytes;
+            s.nodes.applyPolicy(
+              settings.nodes,
+              probation: settings.placement.probation,
+            );
+            s.segments.applyPolicy(settings.placement);
+            s.health.applyPolicy(settings.nodes);
+            s.pairing.policy = settings.pairing;
+            s.relay.applyPolicy(settings.relay);
+            s.rendezvousService.applyPolicy(settings.rendezvous);
+            s.economy.policy = settings.economy;
+            s.allocatedGc.applyPolicy(settings.allocated);
+            channels.policy = settings.channels;
+            stats.applyPolicy(
+              settings.stats,
+              onlineWindow: settings.nodes.onlineWindow,
+            );
+            statsLimiter.update(
+              perSecond: settings.stats.perMinute / 60,
+              burst: settings.stats.perMinute.clamp(1, 1 << 30),
+            );
+            repair?.applyPolicy(settings.repair);
+            audits?.applyPolicy(settings.audits);
           },
         )..start();
       }
@@ -233,7 +254,7 @@ final class CoordinatorServer {
           'audits': audits != null && config.audits.enabled,
           'repair': repair != null && config.repair.enabled,
           'geo': geo?.ranges,
-          'stats': stats != null,
+          'stats': stats.policy.enabled,
           'forwarded_for': config.trustForwardedFor,
         }),
       );

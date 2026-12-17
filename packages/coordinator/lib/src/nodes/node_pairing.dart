@@ -51,7 +51,7 @@ final class NodePairingService {
 
   final Database _db;
   final CertificateChecks _checks;
-  final PairingPolicy policy;
+  PairingPolicy policy;
   final DateTime Function() _clock;
   final Random _random;
 

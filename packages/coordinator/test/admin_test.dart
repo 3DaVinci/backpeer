@@ -372,13 +372,19 @@ void main() {
     RepairPolicy? repair;
     AuditPolicy? audits;
     RateLimits? limits;
+    PlacementPolicy? placement;
+    NodePolicy? nodes;
     final watcher = SettingsWatcher(
       db: h.db,
       base: base,
       interval: const Duration(milliseconds: 50),
-      onRepair: (settings) => repair = settings.repair,
-      onAudits: (settings) => audits = settings.audits,
-      onLimits: (settings) => limits = settings.limits,
+      onApply: (settings) {
+        repair = settings.repair;
+        audits = settings.audits;
+        limits = settings.limits;
+        placement = settings.placement;
+        nodes = settings.nodes;
+      },
     );
     addTearDown(watcher.close);
     watcher.start();
@@ -387,10 +393,22 @@ void main() {
       'false',
       actor: actor('выключить ремонт'),
     );
+    await admin.configSet(
+      'placement.distinct_subnets',
+      'false',
+      actor: actor('стенд на одном адресе'),
+    );
+    await admin.configSet(
+      'nodes.heartbeat_seconds',
+      '60',
+      actor: actor('учащённый heartbeat'),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(repair?.enabled, isFalse);
     expect(audits?.enabled, isTrue);
     expect(limits?.ipPerSecond, 50);
+    expect(placement?.distinctSubnets, isFalse);
+    expect(nodes?.heartbeatInterval, const Duration(seconds: 60));
   });
 
   adminTest('блокировка и разблокировка', () async {

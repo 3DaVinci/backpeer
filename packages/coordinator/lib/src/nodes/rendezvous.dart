@@ -129,10 +129,18 @@ final class RendezvousService {
 
   final CryptoProvider _crypto;
   final KeyDirectory keys;
-  final RendezvousPolicy policy;
+  RendezvousPolicy policy;
   final RendezvousTokens tokens;
   final RateLimiter _keyLimiter;
   final RateLimiter _ipLimiter;
+
+  /// Меняет частоту сведений без перезапуска; адрес и порты сводника
+  /// остаются прежними.
+  void applyPolicy(RendezvousPolicy next) {
+    policy = next;
+    _keyLimiter.update(perSecond: next.perMinute / 60, burst: next.burst);
+    _ipLimiter.update(perSecond: next.ipPerSecond, burst: next.ipBurst);
+  }
 
   /// Каналы команд; задаёт сервер после их создания.
   NodeChannels? channels;

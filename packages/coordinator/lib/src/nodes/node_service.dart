@@ -36,7 +36,7 @@ final class NodeService {
 
   final Database _db;
   final CertificateChecks _checks;
-  final NodePolicy policy;
+  NodePolicy policy;
 
   /// Справочник geoip: место узла по адресу, с которого он обращается
   /// (задача С.3.5). `null` — геоданные выключены, карта на сайте пуста.
@@ -44,7 +44,7 @@ final class NodeService {
 
   /// Испытательный срок узлов (`PlacementPolicy.probation`) — для
   /// `standing` в ответе на heartbeat.
-  final Duration probation;
+  Duration probation;
 
   /// Ключи, которыми подписант подписывает талоны сейчас (protocol.md,
   /// раздел 5.1); `null` — подписант не настроен.
@@ -57,6 +57,12 @@ final class NodeService {
   static const _maxSoftwareLength = 64;
 
   static final _log = Logger('nodes');
+
+  /// Меняет политику реестра и испытательный срок без перезапуска.
+  void applyPolicy(NodePolicy next, {Duration? probation}) {
+    policy = next;
+    if (probation != null) this.probation = probation;
+  }
 
   Future<pb.RegisterNodeResponse> register(
     CallContext context,

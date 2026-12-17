@@ -50,7 +50,7 @@ final class ApiHandler {
 
   /// Брать адрес клиента из последнего значения `X-Forwarded-For`
   /// (координатор за обратным прокси).
-  final bool trustForwardedFor;
+  bool trustForwardedFor;
 
   static final _log = Logger('coordinator.api');
   final _random = Random.secure();

@@ -23,7 +23,7 @@ final class AccountService {
   final DateTime Function() _clock;
 
   /// Действующих устройств на учётную запись.
-  final int maxDevices;
+  int maxDevices;
 
   /// Страница `ListRevocations` по умолчанию и наибольшая.
   static const maxRevocationsPage = 1000;

@@ -60,7 +60,7 @@ final class SegmentService {
   final NodeService _nodes;
   final CryptoProvider crypto;
   final TicketSigner? _signer;
-  final PlacementPolicy policy;
+  PlacementPolicy policy;
 
   /// Бартерная квота; `null` — без проверки (тесты старых задач).
   final EconomyService? economy;
@@ -70,6 +70,15 @@ final class SegmentService {
   static final _log = Logger('segments');
 
   static const _idLength = 32;
+
+  /// Меняет параметры размещения без перезапуска (8.10.1).
+  void applyPolicy(PlacementPolicy next) {
+    policy = next;
+    _placement.update(
+      minAvailability: next.minAvailability,
+      minReputation: next.minReputation,
+    );
+  }
 
   Future<pb.AllocateSegmentResponse> allocate(
     CallContext context,

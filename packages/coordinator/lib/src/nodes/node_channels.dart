@@ -66,8 +66,8 @@ final class NodeChannels implements NodeCommands {
   final KeyDirectory keys;
   final RateLimiter ipLimiter;
   final RateLimiter keyLimiter;
-  final ChannelPolicy policy;
-  final bool trustForwardedFor;
+  ChannelPolicy policy;
+  bool trustForwardedFor;
 
   /// Наибольшее сообщение координатора в канале, как тело запроса API.
   static const int maxMessageBytes = 64 * 1024;

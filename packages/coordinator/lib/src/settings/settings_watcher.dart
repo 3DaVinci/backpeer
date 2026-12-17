@@ -14,17 +14,13 @@ final class SettingsWatcher {
   new({
     required this.db,
     required this.base,
-    required this.onRepair,
-    required this.onAudits,
-    required this.onLimits,
+    required this.onApply,
     this.interval = const Duration(seconds: 5),
   });
 
   final Database db;
   final CoordinatorConfig base;
-  final void Function(RuntimeSettings settings) onRepair;
-  final void Function(RuntimeSettings settings) onAudits;
-  final void Function(RuntimeSettings settings) onLimits;
+  final void Function(RuntimeSettings settings) onApply;
   final Duration interval;
 
   static final Logger _log = Logger('settings');
@@ -64,9 +60,7 @@ final class SettingsWatcher {
     });
     if (encoded == _last) return;
     final settings = RuntimeSettings.from(base, overrides);
-    onRepair(settings);
-    onAudits(settings);
-    onLimits(settings);
+    onApply(settings);
     _last = encoded;
     _log.info(
       LogEvent('settings_applied', {'keys': overrides.keys.toList()..sort()}),

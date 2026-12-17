@@ -97,7 +97,7 @@ final class EconomyService {
   }) : _clock = clock ?? DateTime.now;
 
   final Database _db;
-  final EconomyPolicy policy;
+  EconomyPolicy policy;
   final DateTime Function() _clock;
   Timer? _timer;
 

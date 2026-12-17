@@ -60,12 +60,63 @@ final class _SettingsPageState extends State<SettingsPage> {
     'limits.key_burst': 'Запас запросов по ключу',
     'limits.login_per_minute': 'Входов с IP в минуту',
     'limits.login_burst': 'Запас входов с IP',
+    'listen.trust_forwarded_for': 'Доверять X-Forwarded-For',
+    'accounts.max_devices': 'Устройств на учётную запись',
+    'accounts.max_object_bytes': 'Предел объектов учётной записи, байт',
+    'nodes.min_capacity_bytes': 'Минимальная ёмкость узла, байт',
+    'nodes.max_per_account': 'Узлов на учётную запись',
+    'nodes.heartbeat_seconds': 'Период heartbeat, секунд',
+    'nodes.check_private_addresses': 'Проверять частные адреса узлов',
+    'nodes.reachability_timeout_ms': 'Проверка достижимости, мс',
+    'pairing.ttl_seconds': 'Срок кода привязки, секунд',
+    'pairing.max_attempts': 'Попыток привязки',
+    'channels.max_connections': 'Каналов команд одновременно',
+    'channels.ping_seconds': 'Ping канала команд, секунд',
+    'placement.min_availability': 'Минимальная доступность узла',
+    'placement.probation_hours': 'Испытательный срок, часов',
+    'placement.max_probation_share': 'Доля испытательных узлов в сегменте',
+    'placement.probation_max_bytes': 'Место испытательному узлу, байт',
+    'placement.min_reputation': 'Минимальная репутация узла',
+    'placement.ticket_minutes': 'Срок талона, минут',
+    'placement.distinct_subnets': 'Разные подсети узлов сегмента',
+    'placement.candidates_cache_ms': 'Кэш кандидатов, мс',
+    'segments.allocated_enabled': 'Уборка размещённых сегментов включена',
+    'segments.allocated_ttl_hours': 'Срок неподтверждённого сегмента, часов',
+    'segments.allocated_tick_minutes': 'Период уборки, минут',
+    'segments.allocated_batch': 'Сегментов за проход уборки',
+    'rendezvous.per_minute': 'Сведений сводника в минуту',
+    'relay.pass_minutes': 'Срок пропуска relay, минут',
+    'relay.pass_bytes': 'Байт на пропуск relay',
+    'relay.account_bytes_per_day': 'Трафик relay на учётную запись в сутки',
+    'relay.report_seconds': 'Период отчётов relay, секунд',
+    'relay.per_minute': 'Пропусков relay в минуту',
+    'economy.data_credits_per_tb_month': 'Хранение 1 ТБ данных, CR/месяц',
+    'economy.store_credits_per_tb_month': 'Хранителю за 1 ТБ, CR/месяц',
+    'economy.barter_ratio': 'Бартерное отношение ёмкость/данные',
+    'economy.starter_credits': 'Стартовый грант, CR',
+    'economy.history_limit': 'Проводок в ответе квоты',
+    'stats.enabled': 'Публичная сводка включена',
+    'stats.origins': 'Источники сайта для сводки',
+    'stats.per_minute': 'Запросов сводки в минуту',
+    'stats.max_age_seconds': 'Кэш сводки, секунд',
+    'stats.min_city_hosts': 'Минимум узлов в городе на карте',
   };
 
   static const _groupLabels = <String, String>{
     'repair': 'Ремонт',
     'audits': 'Аудиты',
     'limits': 'Пределы запросов',
+    'listen': 'Сеть и прокси',
+    'accounts': 'Учётные записи',
+    'nodes': 'Узлы и heartbeat',
+    'pairing': 'Привязка узлов',
+    'channels': 'Каналы команд',
+    'placement': 'Размещение',
+    'segments': 'Уборка сегментов',
+    'rendezvous': 'Сводник UDP',
+    'relay': 'Relay',
+    'economy': 'Экономика',
+    'stats': 'Публичная сводка',
   };
 
   @override
@@ -139,6 +190,7 @@ final class _SettingsPageState extends State<SettingsPage> {
   Object? _parse(RuntimeSettingEntry entry) {
     final raw = _values[entry.key];
     if (entry.type == 'boolean') return raw == true;
+    if (entry.type == 'string') return '${raw ?? ''}'.trim();
     final text = '${raw ?? ''}'.trim();
     if (entry.type == 'integer') return int.tryParse(text);
     return double.tryParse(text);
@@ -306,6 +358,12 @@ final class _SettingsPageState extends State<SettingsPage> {
       'reputation' => 'от 0 до 1',
       'perSecond' => 'в секунду',
       'perMinute' => 'в минуту',
+      'seconds' => 'секунды',
+      'milliseconds' => 'миллисекунды',
+      'availability' => 'от 0 до 1',
+      'share' => 'доля от 0 до 1',
+      'ratio' => 'отношение',
+      'credits' => 'CR',
       _ => null,
     };
     final subtitle = [
@@ -336,12 +394,14 @@ final class _SettingsPageState extends State<SettingsPage> {
             child: TextField(
               controller: _controllers[entry.key],
               enabled: !_saving,
-              keyboardType: TextInputType.numberWithOptions(
-                decimal: entry.type == 'decimal',
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
-              ],
+              keyboardType: entry.type == 'string'
+                  ? TextInputType.text
+                  : TextInputType.numberWithOptions(
+                      decimal: entry.type == 'decimal',
+                    ),
+              inputFormatters: entry.type == 'string'
+                  ? null
+                  : [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
               decoration: InputDecoration(
                 labelText: label,
                 helperText: [subtitle, ?range].join(' · '),

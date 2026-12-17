@@ -25,7 +25,7 @@ final class BackupHealthService {
        _clock = clock ?? DateTime.now;
 
   final Database _db;
-  final Duration _onlineWindow;
+  Duration _onlineWindow;
   final DateTime Function() _clock;
 
   /// Наибольшее число сегментов в запросе.
@@ -33,6 +33,11 @@ final class BackupHealthService {
 
   /// Граница проверки по умолчанию: аудит за последние 30 суток.
   static const defaultAuditWindow = Duration(days: 30);
+
+  /// Обновляет окно «узел в сети» при смене nodes.heartbeat_seconds.
+  void applyPolicy(NodePolicy nodes) {
+    _onlineWindow = nodes.onlineWindow;
+  }
 
   Future<pb.GetBackupHealthResponse> health(
     CallContext context,

@@ -279,7 +279,7 @@ abstract final class AdminInput {
     return v;
   }
 
-  /// Значение настройки для CLI: bool или число.
+  /// Значение настройки для CLI: bool, число или строка (origins).
   static String settingValue(Object value) {
     final String text;
     switch (value) {
@@ -287,12 +287,17 @@ abstract final class AdminInput {
         text = '$b';
       case final num n when n.isFinite:
         text = '$n';
+      case final String s:
+        if (s.length > 4096 || s.contains('\u0000') || s.contains('\n')) {
+          throw const AdminInputException('значение настройки слишком велико');
+        }
+        text = s;
       default:
         throw const AdminInputException(
-          'значение настройки — число или да/нет',
+          'значение настройки — число, строка или да/нет',
         );
     }
-    if (text.length > 128 || text.contains('\u0000')) {
+    if (text.length > 4096) {
       throw const AdminInputException('значение настройки слишком велико');
     }
     return text;

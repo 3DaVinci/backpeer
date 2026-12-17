@@ -2048,6 +2048,114 @@ abstract class AppLocalizations {
   /// **'Удаление снимков'**
   String get jobForget;
 
+  /// No description provided for @clientSection.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клиент'**
+  String get clientSection;
+
+  /// No description provided for @clientExplain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Общие настройки этого компьютера: хранение фрагментов, проверка подсетей и пределы скорости сети.'**
+  String get clientExplain;
+
+  /// No description provided for @fragmentsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хранение фрагментов'**
+  String get fragmentsTitle;
+
+  /// No description provided for @fragmentsNetwork.
+  ///
+  /// In ru, this message translates to:
+  /// **'По сети'**
+  String get fragmentsNetwork;
+
+  /// No description provided for @fragmentsFolders.
+  ///
+  /// In ru, this message translates to:
+  /// **'В папки'**
+  String get fragmentsFolders;
+
+  /// No description provided for @fragmentsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обычно фрагменты хранятся на узлах-хранителях по сети. «В папки» — только для локального стенда с узлами-заглушками.'**
+  String get fragmentsHint;
+
+  /// No description provided for @fragmentsNoServer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учётная запись без сервера: фрагменты хранятся в папках-«узлах» на этом компьютере.'**
+  String get fragmentsNoServer;
+
+  /// No description provided for @fragmentsChangeTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить хранение фрагментов?'**
+  String get fragmentsChangeTitle;
+
+  /// No description provided for @fragmentsChangeFolders.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые бэкапы будут складывать фрагменты в папки-«узлы» на этом компьютере. Это режим стенда: на рабочем координаторе он не работает, а уже сохранённые снимки могут перестать восстанавливаться.'**
+  String get fragmentsChangeFolders;
+
+  /// No description provided for @fragmentsChangeNetwork.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новые бэкапы будут складывать фрагменты на узлы-хранители по сети. Снимки, сохранённые в папках, могут перестать восстанавливаться.'**
+  String get fragmentsChangeNetwork;
+
+  /// No description provided for @fragmentsChangeAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить'**
+  String get fragmentsChangeAction;
+
+  /// No description provided for @subnetCheckTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверять подсети узлов'**
+  String get subnetCheckTitle;
+
+  /// No description provided for @subnetCheckHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Узлы одного сегмента должны быть в разных подсетях (IPv4 /24, IPv6 /48): так взломанный координатор не отдаст все фрагменты узлам одной сети.'**
+  String get subnetCheckHint;
+
+  /// No description provided for @subnetCheckOnlyNetwork.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка подсетей действует только при хранении фрагментов по сети.'**
+  String get subnetCheckOnlyNetwork;
+
+  /// No description provided for @subnetCheckOffNotice.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка подсетей выключена — только для стенда, где все узлы в одной сети.'**
+  String get subnetCheckOffNotice;
+
+  /// No description provided for @subnetCheckOffTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключить проверку подсетей?'**
+  String get subnetCheckOffTitle;
+
+  /// No description provided for @subnetCheckOffBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Узлы одного сегмента могут оказаться в одной подсети. Это ослабляет защиту от Sybil-атак (модель угроз, К-5). На рабочем сервере проверку нужно включить обратно.'**
+  String get subnetCheckOffBody;
+
+  /// No description provided for @subnetCheckOffAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключить'**
+  String get subnetCheckOffAction;
+
   /// No description provided for @networkSection.
   ///
   /// In ru, this message translates to:

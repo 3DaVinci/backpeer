@@ -132,6 +132,63 @@ void main() {
     ]);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('настройки клиента: фрагменты и проверка подсетей', () async {
+    final client = await start();
+    final initial = await client.call('settings');
+    expect(initial['fragments'], 'folders');
+    expect(initial['distinctSubnets'], isTrue);
+    expect(initial['coordinator'], isNull);
+
+    final changed = await client.call('settings', {'distinctSubnets': false});
+    expect(changed['distinctSubnets'], isFalse);
+    expect(AppConfig.load(home).distinctSubnets, isFalse);
+
+    // Без координатора фрагменты по сети не включить.
+    await expectLater(
+      client.call('settings', {'fragments': 'network'}),
+      throwsA(
+        isA<ControlException>().having((e) => e.code, 'code', 'bad_request'),
+      ),
+    );
+    // Неверные значения — bad_request, настройки не меняются.
+    for (final patch in [
+      {'fragments': 'files'},
+      {'fragments': 1},
+      {'distinctSubnets': 'no'},
+    ]) {
+      await expectLater(
+        client.call('settings', patch),
+        throwsA(
+          isA<ControlException>().having((e) => e.code, 'code', 'bad_request'),
+        ),
+      );
+    }
+    expect(AppConfig.load(home).fragments, FragmentsMode.folders);
+    expect(AppConfig.load(home).distinctSubnets, isFalse);
+
+    // С координатором способ хранения меняется и виден в status.
+    AppConfig.load(home)
+      ..coordinator = 'https://coordinator.test'
+      ..save(home);
+    final network = await client.call('settings', {'fragments': 'network'});
+    expect(network['fragments'], 'network');
+    expect(network['coordinator'], 'https://coordinator.test');
+    expect(AppConfig.load(home).fragments, FragmentsMode.network);
+    final status = await client.call('status');
+    final settings = status['settings']! as Map<String, Object?>;
+    expect(settings['fragments'], 'network');
+    expect(settings['distinctSubnets'], isFalse);
+
+    final back = await client.call('settings', {
+      'fragments': 'folders',
+      'distinctSubnets': true,
+    });
+    expect(back['fragments'], 'folders');
+    expect(back['distinctSubnets'], isTrue);
+    expect(AppConfig.load(home).fragments, FragmentsMode.folders);
+    expect(AppConfig.load(home).distinctSubnets, isTrue);
+  });
+
   test('удаление снимка и всех снимков: данные уходят с узлов', () async {
     final data = sampleData('${dir.path}/data');
     final client = await start();

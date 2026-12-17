@@ -109,6 +109,9 @@ Map<String, Object?> agentStatus({
     'hours': null,
     'onlyOnAcPower': false,
     'verifyIntervalHours': 24,
+    'fragments': 'network',
+    'distinctSubnets': true,
+    'coordinator': 'https://api.backpeer.app',
     'retention': {
       'last': 1,
       'hourly': 24,

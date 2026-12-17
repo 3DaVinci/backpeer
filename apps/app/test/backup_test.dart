@@ -476,19 +476,6 @@ void main() {
     );
   });
 
-  testWidgets('пределы скорости сети: выбор сохраняется', (tester) async {
-    final agent = FakeProcess(status: agentStatus());
-    await openBackup(tester, agent);
-
-    await tester.tap(
-      find.byKey(const ValueKey('network-uploadBytesPerSecond')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('1,0 МиБ/с').last);
-    await tester.pumpAndSettle();
-    expect(agent.last('settings'), {'uploadBytesPerSecond': 1 << 20});
-  });
-
   testWidgets('удаление данных бэкапа: все снимки с подтверждением', (
     tester,
   ) async {

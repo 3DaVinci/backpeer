@@ -4,7 +4,6 @@ import 'package:app/src/services/process_link.dart';
 import 'package:app/src/ui/backup/delete_section.dart';
 import 'package:app/src/ui/backup/excludes_section.dart';
 import 'package:app/src/ui/backup/history_section.dart';
-import 'package:app/src/ui/backup/network_section.dart';
 import 'package:app/src/ui/backup/retention_section.dart';
 import 'package:app/src/ui/backup/schedule_section.dart';
 import 'package:app/src/ui/backup/tasks_section.dart';
@@ -101,7 +100,6 @@ class BackupScreen extends StatelessWidget {
             TasksSection(agent: agent, status: status, settings: settings),
             ExcludesSection(agent: agent, settings: settings),
             ScheduleSection(agent: agent, settings: settings),
-            NetworkSection(agent: agent, settings: settings),
             RetentionSection(agent: agent, settings: settings),
             DeleteSection(agent: agent),
             HistorySection(agent: agent),

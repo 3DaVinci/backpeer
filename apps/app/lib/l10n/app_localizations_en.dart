@@ -1181,6 +1181,69 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jobForget => 'Deleting snapshots';
 
   @override
+  String get clientSection => 'Client';
+
+  @override
+  String get clientExplain =>
+      'Settings for this computer: fragment storage, subnet checks and network speed limits.';
+
+  @override
+  String get fragmentsTitle => 'Fragment storage';
+
+  @override
+  String get fragmentsNetwork => 'Over the network';
+
+  @override
+  String get fragmentsFolders => 'In folders';
+
+  @override
+  String get fragmentsHint =>
+      'Usually fragments are stored on keeper nodes over the network. \"In folders\" is only for a local test stand with stub nodes.';
+
+  @override
+  String get fragmentsNoServer =>
+      'This account has no server: fragments are stored in stub-node folders on this computer.';
+
+  @override
+  String get fragmentsChangeTitle => 'Change fragment storage?';
+
+  @override
+  String get fragmentsChangeFolders =>
+      'New backups will put fragments into stub-node folders on this computer. This is a test stand mode: it does not work with a production coordinator, and existing snapshots may stop restoring.';
+
+  @override
+  String get fragmentsChangeNetwork =>
+      'New backups will put fragments on keeper nodes over the network. Snapshots stored in folders may stop restoring.';
+
+  @override
+  String get fragmentsChangeAction => 'Change';
+
+  @override
+  String get subnetCheckTitle => 'Check node subnets';
+
+  @override
+  String get subnetCheckHint =>
+      'Nodes of one segment must be in different subnets (IPv4 /24, IPv6 /48): this way a compromised coordinator cannot give all fragments to nodes in one network.';
+
+  @override
+  String get subnetCheckOnlyNetwork =>
+      'The subnet check applies only when fragments are stored over the network.';
+
+  @override
+  String get subnetCheckOffNotice =>
+      'Subnet check is off — only for a test stand where all nodes are in one network.';
+
+  @override
+  String get subnetCheckOffTitle => 'Turn off subnet check?';
+
+  @override
+  String get subnetCheckOffBody =>
+      'Nodes of one segment may end up in the same subnet. This weakens Sybil-attack protection (threat model, K-5). Turn the check back on for a production server.';
+
+  @override
+  String get subnetCheckOffAction => 'Turn off';
+
+  @override
   String get networkSection => 'Network';
 
   @override

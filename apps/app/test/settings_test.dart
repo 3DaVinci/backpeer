@@ -1,4 +1,5 @@
-// Настройки: автообновление, бета-канал и отчёты о сбоях (5.8.2, 5.9.3).
+// Настройки: раздел «Клиент», автообновление, бета-канал и отчёты о сбоях
+// (5.8.2, 5.9.3).
 
 import 'dart:io';
 
@@ -54,5 +55,85 @@ void main() {
     expect(reloaded.autoUpdate, isFalse);
     expect(reloaded.betaChannel, isTrue);
     expect(reloaded.crashReports, isTrue);
+  });
+
+  testWidgets('раздел «Клиент»: подсети, фрагменты и пределы скорости', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('fs-app-client-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final prefs = Preferences.load(File('${dir.path}/preferences.json'))
+      ..locale = const Locale('ru');
+    final agent = FakeProcess(status: agentStatus());
+
+    await tester.pumpWidget(
+      testApp(agent, FakeProcess(status: nodeStatus()), preferences: prefs),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Настройки'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Клиент'), findsOneWidget);
+    expect(find.text('Проверять подсети узлов'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('subnet-check')))
+          .value,
+      isTrue,
+    );
+
+    // Пределы скорости сети — в том же разделе.
+    await tester.tap(
+      find.byKey(const ValueKey('network-uploadBytesPerSecond')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1,0 МиБ/с').last);
+    await tester.pumpAndSettle();
+    expect(agent.last('settings'), {'uploadBytesPerSecond': 1 << 20});
+
+    // Проверка подсетей выключается только после подтверждения.
+    await tester.tap(find.byKey(const ValueKey('subnet-check')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выключить проверку подсетей?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('subnet-check-off-confirm')));
+    await tester.pumpAndSettle();
+    expect(agent.last('settings'), {'distinctSubnets': false});
+
+    // Способ хранения фрагментов меняется с подтверждением.
+    await tester.tap(find.text('В папки'));
+    await tester.pumpAndSettle();
+    expect(find.text('Сменить хранение фрагментов?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fragments-change-confirm')));
+    await tester.pumpAndSettle();
+    expect(agent.last('settings'), {'fragments': 'folders'});
+
+    // В папках проверка подсетей недоступна.
+    agent.update(status: agentStatus(settings: {'fragments': 'folders'}));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Проверка подсетей действует только при хранении '
+        'фрагментов по сети.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('subnet-check')))
+          .onChanged,
+      isNull,
+    );
+
+    // Учётная запись без сервера: фрагменты только в папках.
+    agent.update(status: agentStatus(settings: {'coordinator': null}));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Учётная запись без сервера: фрагменты хранятся в '
+        'папках-«узлах» на этом компьютере.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('fragments-mode')), findsNothing);
   });
 }

@@ -8,13 +8,14 @@ import 'package:app/src/services/preferences.dart';
 import 'package:app/src/services/tray.dart';
 import 'package:app/src/services/update_controller.dart';
 import 'package:app/src/ui/account/account_settings.dart';
+import 'package:app/src/ui/settings/client_section.dart';
 import 'package:app/src/ui/widgets/section.dart';
 import 'package:core/core.dart' show appVersion;
 import 'package:daemon_kit/daemon_kit.dart' show ServiceState;
 import 'package:material_ui/material_ui.dart';
 
-/// Настройки: учётная запись и устройства (5.2.3), фоновая работа (5.6),
-/// язык и тема.
+/// Настройки: учётная запись и устройства (5.2.3), клиент (общие
+/// настройки компьютера), фоновая работа (5.6), язык и тема.
 class SettingsScreen extends StatelessWidget {
   const new({super.key});
 
@@ -79,6 +80,7 @@ class SettingsScreen extends StatelessWidget {
             controller: AppScope.of(context).updates,
             preferences: prefs,
           ),
+          const ClientSection(),
           Section(
             title: l10n.about,
             children: [Text(l10n.version(appVersion))],

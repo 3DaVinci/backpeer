@@ -1192,6 +1192,69 @@ class AppLocalizationsRu extends AppLocalizations {
   String get jobForget => 'Удаление снимков';
 
   @override
+  String get clientSection => 'Клиент';
+
+  @override
+  String get clientExplain =>
+      'Общие настройки этого компьютера: хранение фрагментов, проверка подсетей и пределы скорости сети.';
+
+  @override
+  String get fragmentsTitle => 'Хранение фрагментов';
+
+  @override
+  String get fragmentsNetwork => 'По сети';
+
+  @override
+  String get fragmentsFolders => 'В папки';
+
+  @override
+  String get fragmentsHint =>
+      'Обычно фрагменты хранятся на узлах-хранителях по сети. «В папки» — только для локального стенда с узлами-заглушками.';
+
+  @override
+  String get fragmentsNoServer =>
+      'Учётная запись без сервера: фрагменты хранятся в папках-«узлах» на этом компьютере.';
+
+  @override
+  String get fragmentsChangeTitle => 'Сменить хранение фрагментов?';
+
+  @override
+  String get fragmentsChangeFolders =>
+      'Новые бэкапы будут складывать фрагменты в папки-«узлы» на этом компьютере. Это режим стенда: на рабочем координаторе он не работает, а уже сохранённые снимки могут перестать восстанавливаться.';
+
+  @override
+  String get fragmentsChangeNetwork =>
+      'Новые бэкапы будут складывать фрагменты на узлы-хранители по сети. Снимки, сохранённые в папках, могут перестать восстанавливаться.';
+
+  @override
+  String get fragmentsChangeAction => 'Сменить';
+
+  @override
+  String get subnetCheckTitle => 'Проверять подсети узлов';
+
+  @override
+  String get subnetCheckHint =>
+      'Узлы одного сегмента должны быть в разных подсетях (IPv4 /24, IPv6 /48): так взломанный координатор не отдаст все фрагменты узлам одной сети.';
+
+  @override
+  String get subnetCheckOnlyNetwork =>
+      'Проверка подсетей действует только при хранении фрагментов по сети.';
+
+  @override
+  String get subnetCheckOffNotice =>
+      'Проверка подсетей выключена — только для стенда, где все узлы в одной сети.';
+
+  @override
+  String get subnetCheckOffTitle => 'Выключить проверку подсетей?';
+
+  @override
+  String get subnetCheckOffBody =>
+      'Узлы одного сегмента могут оказаться в одной подсети. Это ослабляет защиту от Sybil-атак (модель угроз, К-5). На рабочем сервере проверку нужно включить обратно.';
+
+  @override
+  String get subnetCheckOffAction => 'Выключить';
+
+  @override
   String get networkSection => 'Сеть';
 
   @override

@@ -1816,6 +1816,9 @@ final class BackupAgent {
         json['retention'] = config.retention?.toJson();
         json['uploadBytesPerSecond'] = config.uploadBytesPerSecond;
         json['downloadBytesPerSecond'] = config.downloadBytesPerSecond;
+        json['fragments'] = config.fragments.name;
+        json['distinctSubnets'] = config.distinctSubnets;
+        json['coordinator'] = config.coordinator;
       } on ConfigException {
         // Испорченный config.json покажет первое же задание.
       }
@@ -1876,13 +1879,40 @@ final class BackupAgent {
           final patch = {...params};
           final retention = patch.containsKey('retention');
           final policy = patch.remove('retention');
-          // Пределы скорости сети — в `config.json`, как и политика
-          // хранения: ими пользуются все задания, не только агент.
+          // Пределы скорости сети, способ хранения фрагментов и проверка
+          // подсетей — в `config.json`, как и политика хранения: ими
+          // пользуются все задания, не только агент.
           final limits =
               patch.containsKey('uploadBytesPerSecond') ||
               patch.containsKey('downloadBytesPerSecond');
           final upload = patch.remove('uploadBytesPerSecond');
           final download = patch.remove('downloadBytesPerSecond');
+          final hasFragments = patch.containsKey('fragments');
+          final fragmentsPatch = patch.remove('fragments');
+          final hasSubnetCheck = patch.containsKey('distinctSubnets');
+          final subnetCheck = patch.remove('distinctSubnets');
+          final FragmentsMode? nextFragments;
+          if (hasFragments) {
+            if (fragmentsPatch is! String) {
+              throw const ControlException(
+                'bad_request',
+                'fragments: нужно network или folders',
+              );
+            }
+            try {
+              nextFragments = FragmentsMode.parse(fragmentsPatch);
+            } on ConfigException catch (e) {
+              throw ControlException('bad_request', e.message);
+            }
+          } else {
+            nextFragments = null;
+          }
+          if (hasSubnetCheck && subnetCheck is! bool) {
+            throw const ControlException(
+              'bad_request',
+              'distinctSubnets: нужно true или false',
+            );
+          }
           final AgentSettings next;
           final RetentionPolicy? nextPolicy;
           try {
@@ -1898,7 +1928,7 @@ final class BackupAgent {
           } on ConfigException catch (e) {
             throw ControlException('bad_request', e.message);
           }
-          if (retention || limits) {
+          if (retention || limits || hasFragments || hasSubnetCheck) {
             if (!paths.home.initialized) {
               throw const ControlException(
                 'not_configured',
@@ -1924,6 +1954,19 @@ final class BackupAgent {
                 download,
               );
             }
+            if (hasFragments) {
+              if (nextFragments == FragmentsMode.network &&
+                  config.coordinator == null) {
+                throw const ControlException(
+                  'bad_request',
+                  'фрагменты по сети — нужен координатор',
+                );
+              }
+              config.fragments = nextFragments!;
+            }
+            if (hasSubnetCheck) {
+              config.distinctSubnets = subnetCheck! as bool;
+            }
             config.save(paths.home);
           }
           for (final task in next.tasks) {
@@ -1946,6 +1989,8 @@ final class BackupAgent {
                 'uploadBytesPerSecond': upload,
               if (upload != null || download != null)
                 'downloadBytesPerSecond': download,
+              if (hasFragments) 'fragments': nextFragments?.name,
+              if (hasSubnetCheck) 'distinctSubnets': subnetCheck,
             }),
           );
           _waitingForPower = false;

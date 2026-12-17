@@ -1,3 +1,7 @@
+## 0.0.15-dev.1
+
+ - **FEAT**(coordinator): больше изменяемых настроек и страница управления.
+
 ## 0.0.15-dev.0
 
  - Bump version to keep all packages in the workspace in lockstep.

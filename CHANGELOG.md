@@ -15,6 +15,38 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - There are no other changes in this release.
+
+Packages graduated to a stable release (see pre-releases prior to the stable version for changelog entries):
+
+ - `admin` - `v0.0.14`
+ - `agent` - `v0.0.14`
+ - `app` - `v0.0.14`
+ - `backpeer_control` - `v0.0.14`
+ - `bench` - `v0.0.14`
+ - `cli` - `v0.0.14`
+ - `control` - `v0.0.14`
+ - `coordinator` - `v0.0.14`
+ - `core` - `v0.0.14`
+ - `daemon_kit` - `v0.0.14`
+ - `node` - `v0.0.14`
+ - `protocol` - `v0.0.14`
+ - `relay` - `v0.0.14`
+ - `support` - `v0.0.14`
+ - `test_vectors` - `v0.0.14`
+
+## 2026-12-17
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`backpeer_control` - `v0.0.14-dev.1`](#backpeer_control---v0014-dev1)
  - [`control` - `v0.0.14-dev.1`](#control---v0014-dev1)
  - [`coordinator` - `v0.0.14-dev.1`](#coordinator---v0014-dev1)

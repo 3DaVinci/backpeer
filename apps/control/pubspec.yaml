@@ -1,6 +1,6 @@
 name: backpeer_control
 description: "Настольное приложение оператора Backpeer: управление координатором по SSH командами coordinator admin."
-version: 0.0.14-dev.1
+version: 0.0.14
 publish_to: none
 resolution: workspace
 
@@ -9,9 +9,9 @@ environment:
 
 dependencies:
   # Клиент SSH и команды coordinator admin (без Flutter).
-  control: ^0.0.14-dev.1
+  control: ^0.0.14
   # Версия продукта в «Системе».
-  core: ^0.0.14-dev.1
+  core: ^0.0.14
   flutter:
     sdk: flutter
   # Material для Flutter 3.50: `package:flutter/material.dart` объявлен

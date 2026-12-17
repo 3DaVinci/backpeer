@@ -1,3 +1,7 @@
+## 0.0.14
+
+ - Graduate package to a stable release. See pre-releases prior to this version for changelog entries.
+
 ## 0.0.14-dev.1
 
  - **FEAT**(control): настройки координатора, авторство оператора и значок.

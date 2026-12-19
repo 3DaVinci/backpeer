@@ -3,6 +3,38 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-19
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - There are no other changes in this release.
+
+Packages graduated to a stable release (see pre-releases prior to the stable version for changelog entries):
+
+ - `admin` - `v0.0.15`
+ - `agent` - `v0.0.15`
+ - `app` - `v0.0.15`
+ - `backpeer_control` - `v0.0.15`
+ - `bench` - `v0.0.15`
+ - `cli` - `v0.0.15`
+ - `control` - `v0.0.15`
+ - `coordinator` - `v0.0.15`
+ - `core` - `v0.0.15`
+ - `daemon_kit` - `v0.0.15`
+ - `node` - `v0.0.15`
+ - `protocol` - `v0.0.15`
+ - `relay` - `v0.0.15`
+ - `support` - `v0.0.15`
+ - `test_vectors` - `v0.0.15`
+
 ## 2026-12-17
 
 ### Changes

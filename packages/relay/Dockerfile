@@ -6,7 +6,7 @@
 #
 # Настройки — переменные FS_RELAY_* (docs/ops/relay.md, раздел «Настройки»).
 
-ARG DART_VERSION=3.14.3
+ARG DART_VERSION=3.14.4
 
 FROM dart:${DART_VERSION} AS build
 # Relay использует libsodium через core: ху́к пакета sodium собирает её из
